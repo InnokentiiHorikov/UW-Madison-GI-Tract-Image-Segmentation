@@ -1,20 +1,6 @@
 import torchio as tio 
 from torch import Generator
 
-class FixingAxes(tio.IntensityTransform):
-    """
-    The purpose of this class is fixing axes of torchio subject,
-    because somehow torchio subject mistakes depth and channel axes 
-    """
-    def __init__(self):
-        super().__init__()
-
-    def apply_transform(self, subject: tio.Subject) -> tio.Subject:
-        #D, C, H, W -> C, H, W, D
-        for image in subject.get_images(intensity_only=False):
-            image.data = image.data.permute(1,2,3,0)
-        return subject
-
 
 def creating_patch_loader(object_path: str,
                           label_path: str,
@@ -27,7 +13,7 @@ def creating_patch_loader(object_path: str,
                 segmentation=tio.LabelMap(masks)) 
                 for object_path, label_path in zip(objects, masks)]
 
-    transform = tio.Compose([FixingAxes()])
+    #transform = tio.Compose([FixingAxes()])
 
     subjects_dataset = tio.SubjectsDataset(tio_subjects, 
                                              transform = transform)
