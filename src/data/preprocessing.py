@@ -9,7 +9,6 @@ def empty_cached():
 
 
 
-
 def preprocessing_trainset(trainset: pd.DataFrame, path: str) -> pd.DataFrame:
 
   grouped_rle = data["segmentation"].to_numpy().reshape(-1, 3)
@@ -56,17 +55,45 @@ def preprocessing_trainset(trainset: pd.DataFrame, path: str) -> pd.DataFrame:
 
 
 
-
-def RLE_masking(rle_arr: np.array(str | None), 
-                shape: (3, int, int, int)) -> torch.Tensor:
+def to_3d_object(path: str | Path) -> np.ndarray:
     """
-    Ouput: np.array[3, Depth, Width, Height] of RLE masks
+    Output: torch.Tensor[C(1), D, H, W],
+    normalized across the entire 3D volume
+    """
+    slice_paths = sorted(Path(path).glob("*.png"))
+
+    volume = np.stack(
+        [cv2.imread(str(p), cv2.IMREAD_ANYDEPTH) for p in slice_paths],
+        axis=2,
+        dtype=np.float32,
+    )
+
+    v_min, v_max = volume.min(), volume.max()
+    volume = (volume - v_min) / (v_max - v_min + 1e-8)
+
+    # (H, W, D) -> (H, W, D, C(1))
+    return np.expand_dims(volume, -1)
+
+  
+
+
+def RLE_masking(rle_arr: np.ndarray | list, 
+                shape: tuple[int, int, int, int]) -> np.ndarray:
+    """
+    Input:
+    rle_arr: np.ndarray[list[str | None]] | list[list[str | None]]
+    shape: tuple[height, width, depth, n_classes]
+    
+    Ouput:
+    np.array[3, Depth, Width, Height] of RLE masks
     for original(not transformed) 3D Object"
     """
-    n_classes, depth, height, width = shape
+    height, width, depth, n_classes = shape
     RLE = np.zeros(shape,
                       dtype = np.uint8)
-    
+
+    flat_slice = np.zeros(height*width, dtype = np.uint8)
+
     for d_idx in range(depth):
         for c_idx in range(n_classes):
           
@@ -77,70 +104,49 @@ def RLE_masking(rle_arr: np.array(str | None),
                                 dtype = np.int32, sep = ' ')
             starts, lenghts = rle[::2] - 1, rle[1::2]
 
-            flat_slice = RLE[c_idx, d_idx].ravel()
-
             for start, length in zip(starts, lenghts):
-              RLE[start:start+length] = 1 
+              flat_slice[start:start+length] = 1
 
-    return torch.from_numpy(RLE)
+            RLE[:, :, d_idx, c_idx] = flat_slice.reshape(height, width)
+            flat_slice.fill(0)
+
+    return RLE 
 
 
 
 def tensor_to_gz(data: pd.DataFrame, 
-                 file_dir: (str, str),
-                 dtype: torch.dtype,
-                 compress: tuple | None = None,
-                 transform: v2.Compose = None) -> None:
+                 file_dir: tuple[str | Path, str | Path],
+                 compress: tuple | None = None) -> None:
     
-    obj_dir, masks_dir = file_dir[0], file_dir[1]
+    obj_dir, masks_dir = Path(file_dir[0]), Path(file_dir[1])
+    obj_dir.mkdir(parents=True, exist_ok=True)
+    masks_dir.mkdir(parents=True, exist_ok=True)
+    
     n = data.shape[0]
     affine = np.eye(4)   
     
-    for idx in tqdm.tqdm(range(2), desc ="Converting objects and labels into niftiImage"):
+    for idx in tqdm.tqdm(range(n),
+                         desc ="Converting objects and labels into niftiImage"):
         
         item = data.iloc[idx]    
-        to_save_path = item['case']+item['day']
+        file_name = f"{item['case']}_{item['day']}.nii.gz"
         
         object_3d = to_3d_object(item['path'])
 
-        depth, height, width = object_3d.shape[0], object_3d.shape[2], object_3d.shape[3]
+        height, width, depth = object_3d.shape[:-1]
         
         masks = RLE_masking(item['segmentation'], 
-                                 (3, depth, height, width))
+                                 (height, width, depth, 3))
         
         if compress:
-            object_3d = object_3d[:, :, ::compress[0], ::compress[1]]
-            masks     = masks[:, :, ::compress[0], ::compress[1]]
+            object_3d = object_3d[::compress[0], ::compress[1], :, :]
+            masks     = masks[::compress[0], ::compress[1], :, :]
             
-        object_3d, masks = object_3d.permute(1, 3, 2, 0), masks.permute(1, 3, 2, 0)
-        
-        object_3d, masks = object_3d.detach().cpu().numpy().astype(dtype), \
-                           masks.detach().cpu().numpy().astype(dtype)
- 
+
         object_3d, masks = nib.Nifti1Image(object_3d, affine), \
                            nib.Nifti1Image(masks, affine)
         
         
-        nib.save(object_3d, obj_dir+f"_image({idx}).nii.gz")
-        nib.save(masks, masks_dir+f"_masks({idx}).nii.gz")
-
-def to_create_paths(root_path: str):
-  "Output: List of Paths"
-  train_dir, valid_dir =  os.path.join(root_path, 'train/'), \
-                          os.path.join(root_path, 'valid/')
-  
-  train_obj_dir, train_mask_dir = os.path.join(train_dir, 'objects/'), \
-                                  os.path.join(train_dir, 'masks/')
-  
-  valid_obj_dir, valid_mask_dir = os.path.join(valid_dir, 'objects/'), \
-                                  os.path.join(valid_dir, 'masks/')
-  
-  to_check_existing_path = [train_obj_dir, train_mask_dir, 
-                            valid_obj_dir, valid_mask_dir]
-  
-  for path in to_check_existing_path:
-      if not os.path.isdir(path):
-          os.makedirs(path)
-
-  return to_check_existing_path
+        nib.save(object_3d, obj_dir / file_name)
+        nib.save(masks, masks_dir / file_name)
 
