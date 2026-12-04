@@ -8,21 +8,19 @@ def empty_cached():
   torch.cuda.empty_cache()
 
 
-  
+
+
 def preprocessing_trainset(trainset: pd.DataFrame, path: str) -> pd.DataFrame:
 
-  for i in range(0, data.shape[0], 3):
-    trainset['segmentation'].iloc[i] = trainset['segmentation'].iloc[i:i+3].to_numpy()
-
-  trainset = trainset[::3]
-  trainset.reset_index(drop = True, inplace = True)
+  grouped_rle = data["segmentation"].to_numpy().reshape(-1, 3)
+  trainset = data.iloc[::3].copy().reset_index(drop=True)
+  trainset["segmentation"] = list(grouped_rle)
   
   trainset['path']     = path
   trainset['splitted'] = trainset['id'].agg(lambda x: x.split('_'))
   trainset['case']     = trainset['splitted'].agg(lambda x: str(x[0]))
   trainset['day']      = trainset['splitted'].agg(lambda x: str(x[1]))
   trainset['slice']    = trainset['splitted'].agg(lambda x: int(x[3].lstrip('0')))
-
 
   cases = trainset.case.value_counts(sort = False)
   cases_val, case_iter = cases.index, cases.values
@@ -65,28 +63,26 @@ def RLE_masking(rle_arr: np.array(str | None),
     Ouput: np.array[3, Depth, Width, Height] of RLE masks
     for original(not transformed) 3D Object"
     """
+    n_classes, depth, height, width = shape
+    RLE = np.zeros(shape,
+                      dtype = np.uint8)
     
-    RLE = torch.zeros((shape[1], shape[0], shape[2], shape[3]))
-    
-    for j in range(shape[1]):
-        for i in range(shape[0]):
-            
-            if pd.isna(rle_arr[j][i]):
+    for d_idx in range(depth):
+        for c_idx in range(n_classes):
+          
+            if pd.isna(rle_arr[d_idx][c_idx]):
                 continue
-    
-            rle = list(map(int, rle_arr[j][i].split()))
-            start_pixel, len_of_masking = rle[::2], rle[1::2]
-            temp = torch.zeros((shape[2]*shape[3]))
-            
-            masking = torch.hstack(
-                [torch.arange(start_pixel[i], start_pixel[i]+len_of_masking[i])
-                                for i in range(len(start_pixel))]) 
-            
-            temp[masking] = 1 
-            RLE[j][i] = temp.reshape((shape[2], shape[3]))
-    
-    RLE = RLE.permute(1, 0, 2, 3)
-    return RLE
+                  
+            rle = np.fromstring(rle_arr[d_idx][c_idx],
+                                dtype = np.int32, sep = ' ')
+            starts, lenghts = rle[::2] - 1, rle[1::2]
+
+            flat_slice = RLE[c_idx, d_idx].ravel()
+
+            for start, length in zip(starts, lenghts):
+              RLE[start:start+length] = 1 
+
+    return torch.from_numpy(RLE)
 
 
 
