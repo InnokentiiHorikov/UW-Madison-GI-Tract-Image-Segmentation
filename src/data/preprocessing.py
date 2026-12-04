@@ -12,9 +12,11 @@ def empty_cached():
 
 def preprocessing_trainset(trainset: pd.DataFrame, path: str) -> pd.DataFrame:
 
-  grouped_rle = data["segmentation"].to_numpy().reshape(-1, 3)
-  trainset = data.iloc[::3].copy().reset_index(drop=True)
-  trainset["segmentation"] = list(grouped_rle)
+  for i in range(0, train.shape[0], 3):
+    trainset['segmentation'].iloc[i] = trainset['segmentation'].iloc[i:i+3].tolist()
+
+  trainset = trainset[::3]
+  trainset.reset_index(drop = True, inplace = True)
   
   trainset['path']     = path
   trainset['splitted'] = trainset['id'].agg(lambda x: x.split('_'))
