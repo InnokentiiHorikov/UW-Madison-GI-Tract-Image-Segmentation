@@ -1,0 +1,22 @@
+seed: 42
+
+paths:
+  raw_csv: "../data/raw/data.csv"
+  train_images_dir: "../data/raw/images"
+
+  preprocessed_train_csv: "../data/preprocessed/train.csv"
+  preprocessed_valid_csv: "../data/preprocessed/valid.csv"
+  preprocessed_images_dir: "../data/preprocessed/images"
+  preprocessed_masks_dir: "../data/preprocessed/masks"
+
+  model_checkpoint: "../checkpoints/model.pth"
+
+data:
+	bg_prob: 0.15
+	label_medians: [0.0071, 0.0065, 0.0037]
+	
+
+
+
+
+
