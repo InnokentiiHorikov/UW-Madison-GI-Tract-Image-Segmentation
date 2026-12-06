@@ -1,33 +1,38 @@
 seed: 42
 
 paths:
-  raw_csv: "../data/raw/data.csv"
-  train_images_dir: "../data/raw/images"
+  raw_csv: "../data/raw/train.csv"
+  train_images_dir: "../data/raw/train/"
 
-  preprocessed_train_csv: "../data/preprocessed/train.csv"
-  preprocessed_valid_csv: "../data/preprocessed/valid.csv"
-  preprocessed_images_dir: "../data/preprocessed/images"
-  preprocessed_masks_dir: "../data/preprocessed/masks"
+  preprocessed_train_parquet: "../data/preprocessed/train.parquet"
+  preprocessed_train_dir: ["../data/preprocessed/train/images", "../data/preprocessed/train/masks"]
+  preprocessed_test_dir: ["../data/preprocessed/test/images", "../data/preprocessed/test/masks"]
+
 
   model_checkpoint: "../checkpoints/model.pth"
 
+
+
+test_size: 0.1 
+
 data:
-	bg_prob: 0.15
-	label_medians: [0.0071, 0.0065, 0.0037]
+  bg_prob: 0.15
+  pixel_spacing: [1.5, 1.5, 3.0, 1.0]
+  label_medians: [0.0071, 0.0065, 0.0037]
 
 loss_fn: 
-	alpha: 0.8
-	beta: 0.2
+  alpha: 0.8
+  beta: 0.2
 
 model_weights:
-	conv3d_bias: 0.01
-	batchNormd3d_weight: 1.0
-	batchNorm3d_bias: 0.01
+  conv3d_bias: 0.01
+  batchNormd3d_weight: 1.0
+  batchNorm3d_bias: 0.01
 
 optim_fn:
-	learning_rate: 5e-4
-	weight_decay: 1e-4
-	betas: [0.9, 0.999]
+  learning_rate: 5e-4
+  weight_decay: 1e-4
+  betas: [0.9, 0.999]
 
 
 

@@ -1,11 +1,19 @@
 import numpy as np
 import torch
 import gc
-
+from pathlib import Path
+from typing import Any
+import yaml
 
 def empty_cached():
   gc.collect()
   torch.cuda.empty_cache()
+
+  
+def load_config(config_path: str | Path) -> dict[str, Any]:
+    path = Path(config_path)
+    with path.open("r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
 
 
 def compute_sampler_probs(organ_medians: list[float],

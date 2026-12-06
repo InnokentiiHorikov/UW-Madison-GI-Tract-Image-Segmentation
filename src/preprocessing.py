@@ -1,15 +1,22 @@
 import torch
 import pandas as pd
 import cv2
+from pathlib import Path
+from typing import Any
+import numpy as np
+import tqdm
+import nibabel as nib
 
-
-def preprocessing_trainset(trainset: pd.DataFrame, path: str) -> pd.DataFrame:
+def preprocessing_dataset(data: pd.DataFrame,
+                           path_to_images: str | Path,
+                           path_to_save: str | Path) -> pd.DataFrame:
 
   grouped_rle = data["segmentation"].to_numpy().reshape(-1, 3)
   trainset = data.iloc[::3].copy().reset_index(drop=True)
   trainset["segmentation"] = list(grouped_rle)
   
-  trainset['path']     = path
+  
+  trainset['path']     = path_to_images
   trainset['splitted'] = trainset['id'].agg(lambda x: x.split('_'))
   trainset['case']     = trainset['splitted'].agg(lambda x: str(x[0]))
   trainset['day']      = trainset['splitted'].agg(lambda x: str(x[1]))
@@ -39,13 +46,16 @@ def preprocessing_trainset(trainset: pd.DataFrame, path: str) -> pd.DataFrame:
           
           trainset['path'].loc[first_idx] +=  val
   
-          trainset['segmentation'].loc[first_idx] = data['segmentation'].loc[first_idx:second_idx].tolist()
+          trainset['segmentation'].loc[first_idx] = trainset['segmentation'].loc[first_idx:second_idx].tolist()
   
-          trainset.drop(data.loc[first_idx+1:second_idx].index, 
+          trainset.drop(trainset.loc[first_idx+1:second_idx].index, 
                  inplace = True)
-  
-    trainset.reset_index(inplace = True, drop = True)
-    return trainset
+
+  Path(path_to_save).parent.mkdir(parents=True, exist_ok=True)
+  trainset.reset_index(inplace = True, drop = True)
+  trainset.to_parquet(path_to_save, index = False)
+
+  return trainset
 
 
 
@@ -110,6 +120,7 @@ def RLE_masking(rle_arr: np.ndarray | list,
 
 def tensor_to_gz(data: pd.DataFrame, 
                  file_dir: tuple[str | Path, str | Path],
+                 pixel_spacing: tuple[float, float, float, float], 
                  compress: tuple | None = None) -> None:
     
     obj_dir, masks_dir = Path(file_dir[0]), Path(file_dir[1])
@@ -117,7 +128,7 @@ def tensor_to_gz(data: pd.DataFrame,
     masks_dir.mkdir(parents=True, exist_ok=True)
     
     n = data.shape[0]
-    affine = np.eye(4)   
+    affine = np.diag(pixel_spacing)   
     
     for idx in tqdm.tqdm(range(n),
                          desc ="Converting objects and labels into niftiImage"):

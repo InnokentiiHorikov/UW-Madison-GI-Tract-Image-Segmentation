@@ -1,56 +1,47 @@
 import pandas as pd
-import numpy as np
-import preprocessing
-import torch
-from torch import nn 
-from model/train_test_model import train_test_model
-from model/UNet3D import *
+from pathlib import Path
 
+from utils import *
+from preprocessing import *
+from sklearn.model_selection import train_test_split
 
-path = '/kaggle/input/uw-madison-gi-tract-image-segmentation/train.csv'
-path_to_MRI = '/kaggle/input/uw-madison-gi-tract-image-segmentation/images/'
-path_to_nib = '/kaggle/working/'
+import warnings
+warnings.filterwarnings('ignore')
 
-device = ( "cuda" if torch.cuda.is_available()
-    else "mps" if torch.backends.mps.is_available()
-    else "cpu"
-)
-patch_size = (64, 64, 64)
-epochs = 10
-
-
-model = UNet(n_channels = 1, n_classes = 3, size = patch_size).to(dtype=torch.float32, device='cuda')
-loss_fn = TverskyLoss() 
-optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3,weight_decay=1e-3) 
-metrics = GeneralizedDiceScore(num_classes=3, per_class=True).to(device)
-
+ROOT_DIR = Path(__file__).resolve().parent.parent
+config_path = ROOT_DIR / "configs" / "configs.yaml"
 
 def main():
-    data = pd.read_csv(path)
-    data = preprocessing.preprocessing_data(data, path_to_MRI)
+    print("Reading Configs...")
+    cfg  = load_config(config_path)
+
     
-    train_obj_dir, train_mask_dir, valid_obj_dir, valid_mask_dir =  preprocessing.to_create_paths(path_to_nib)
+    if not Path(cfg["paths"]["preprocessed_train_parquet"]).exists():
+        print("Starting data preprocessing...")
+        raw_data = pd.read_csv(cfg["paths"]["raw_csv"])
+        data = preprocessing_dataset(raw_data,
+                                     cfg["paths"]["train_images_dir"],
+                                     cfg["paths"]["preprocessed_train_parquet"])
+        print("Data preprocessing was finished. Reading data")
+    else:
+        print("Reading data")
+        data = pd.read_parquet(cfg["paths"]["preprocessed_train_parquet"])
 
-    tensor_to_gz(data = trainset, file_dir = (train_obj_dir, train_mask_dir),
-             dtype = dtype, compress = None)
+    print("Splitting data into the train and test sets")
 
-    tensor_to_gz(data = validset, file_dir = (valid_obj_dir, valid_mask_dir),
-             dtype = dtype, compress = None)
+    cases = data.case.unique()
+    cases_train, cases_test = train_test_split(
+                               cases, test_size=cfg['test_size'],
+                               random_state=cfg['seed'])
 
-    train_loader = creating_patch_loader(train_obj_dir, train_mask_dir, patch_size)
-    valid_loader = creating_patch_loader(valid_obj_dir, valid_mask_dir, patch_size)
-    model.apply(init_weights)
-    
-    train_test_model(data, model, 
-                   loss_fn,optimizer, metrics,
-                   epochs, batch_size)
+    train_set, test_set = data[data['case'].isin(cases_train)].reset_index(drop=True), \
+                         data[data['case'].isin(cases_test)].reset_index(drop=True)
+    print("Saving train and test sets into Nibabel format")
+    tensor_to_gz(train_set, cfg['paths']['preprocessed_train_dir'],
+                 cfg['data']['pixel_spacing'])
 
-    train_test_model(epochs = epochs, model = model, 
-                     loss_fn = loss_fn, metrics = metrics, 
-                     device = device, optimizer = optimizer, 
-                     train_patches_loader = train_loader,
-                     valid_loader = valid_loader)
-
+    tensor_to_gz(test_set, cfg['paths']['preprocessed_train_dir'],
+                 cfg['data']['pixel_spacing']) 
 
 if __name__ == "__main__":
     main()  

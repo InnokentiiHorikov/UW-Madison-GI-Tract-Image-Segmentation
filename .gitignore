@@ -1,0 +1,9 @@
+data/
+cache/
+checkpoints/
+logs/
+*.nii
+*.nii.gz
+*.pt
+*.pth
+__pycache__/
