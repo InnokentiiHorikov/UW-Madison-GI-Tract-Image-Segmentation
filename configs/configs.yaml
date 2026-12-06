@@ -14,9 +14,20 @@ paths:
 data:
 	bg_prob: 0.15
 	label_medians: [0.0071, 0.0065, 0.0037]
-	
 
+loss_fn: 
+	alpha: 0.8
+	beta: 0.2
 
+model_weights:
+	conv3d_bias: 0.01
+	batchNormd3d_weight: 1.0
+	batchNorm3d_bias: 0.01
+
+optim_fn:
+	learning_rate: 5e-4
+	weight_decay: 1e-4
+	betas: [0.9, 0.999]
 
 
 

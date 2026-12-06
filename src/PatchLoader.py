@@ -1,39 +1,99 @@
-import torchio as tio 
-from torch import Generator
+import os
+from pathlib import Path
+import torch
+import torchio as tio
+from torch.utils.data import DataLoader
+
+from utils import *
+
+def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
+                               cache_dir: str | Path,
+                               resample_params: tuple[float, float, float],
+                               ) -> list[Path]:
+
+    cache_path = Path(cache_dir)
+    cache_path.mkdir(parents=True, exist_ok=True)
 
 
-def creating_patch_loader(object_path: str,
-                          label_path: str,
-                          patch_size: (int, int, int),
-                          seed: int = 42) -> torchio.SubjectLoader():
-    objects, masks = sorted(os.path.join(object_path, path) for path in os.listdir(object_path)), \
-                             sorted(os.path.join(label_path, path) for path in os.listdir(label_path))
+   transform = tio.Compose([
+        tio.ToCanonical(),
+        tio.Resample(resample_params),          
+        tio.ZNormalization(masking_method=lambda x: x > 0),
+    ])
 
-    tio_subjects = [tio.Subject(image=tio.ScalarImage(objects),
-                segmentation=tio.LabelMap(masks)) 
-                for object_path, label_path in zip(objects, masks)]
+    saved_files = []
+    for idx, subject in enumerate(subjects_list):
+        file_out = cache_path / f"subj_{idx:04d}.pt"
+        if not file_out.exists():
+            processed = transform(subject)
+            
+            torch.save({
+                "image": processed["image"][tio.DATA].to(torch.float32),
+                "mask": processed["mask"][tio.DATA].to(torch.uint8),
+                "affine": processed["image"].affine
+            }, file_out)
+        saved_files.append(file_out)
 
-    #transform = tio.Compose([FixingAxes()])
+    return saved_files
 
-    subjects_dataset = tio.SubjectsDataset(tio_subjects, 
-                                             transform = transform)
 
-    queue = tio.Queue(
-                    subjects_dataset=subjects_dataset,
-                    max_length=200,           # Maximum number of patches in the queue
-                    samples_per_volume=10,    # Number of patches extracted per volume per loading
-                    sampler=sampler,
-                    num_workers=2,            # Number of worker threads for loading
-            )    
+class CachedSubjectsDataset(tio.SubjectsDataset):
 
-    g = Generator()
-    g.manual_seed(42)        
-                           
-    patches_loader = tio.SubjectsLoader(
-                        queue,
-                        batch_size=8,
-                        shuffle=True,          # Enables shuffling
-                        generator=g
-                    )
-    return patches_loader
-                        
+    def init(self, cached_files: list[Path], transform=None):
+        super().init(cached_files, transform=transform, load_getitem=False)
+        self.cached_files = cached_files
+
+    def getitem(self, index: int) -> tio.Subject:
+        data = torch.load(self.cached_files[index], weights_only=True)
+        subject = tio.Subject(
+            image=tio.ScalarImage(tensor=data["image"]),
+            mask=tio.LabelMap(tensor=data["mask"]),
+        )
+        if self.transform is not None:
+            subject = self.transform(subject)
+        return subject
+
+
+def build_loader(
+    cached_files: list[Path],
+    label_probabilities: dict[int, float],
+    patch_size=(96, 96, 96),
+    transform: tio.Transform | None = None, 
+    samples_per_volume=8,
+    max_queue_length=64,
+    batch_size=4,
+    num_workers=2,
+) -> DataLoader:
+
+    dataset = CachedSubjectsDataset(cached_files, transform=None)
+
+    sampler = tio.data.LabelSampler(
+        patch_size=patch_size,
+        label_name="mask",
+        label_probabilities=label_probabilities,
+    )
+
+    patches_queue = tio.Queue(
+        subjects_dataset=dataset,
+        max_length=max_queue_length,
+        samples_per_volume=samples_per_volume,
+        sampler=sampler,
+        num_workers=num_workers,
+        shuffle_subjects=True,
+        shuffle_patches=True,
+    )
+
+   
+    return DataLoader(patches_queue, batch_size=batch_size,
+                      num_workers=0, pin_memory=True)
+
+
+def gpu_augment_batch(images: torch.Tensor, masks: torch.Tensor):
+
+    for dim in (2, 3, 4):  
+        if torch.rand(1, device=images.device) < 0.5:
+            images = torch.flip(images, dims=[dim])
+            masks = torch.flip(masks, dims=[dim])
+    return images, masks
+
+

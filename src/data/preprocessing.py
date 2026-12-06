@@ -1,12 +1,6 @@
 import torch
 import pandas as pd
-import gc
 import cv2
-
-def empty_cached():
-  gc.collect()
-  torch.cuda.empty_cache()
-
 
 
 def preprocessing_trainset(trainset: pd.DataFrame, path: str) -> pd.DataFrame:
