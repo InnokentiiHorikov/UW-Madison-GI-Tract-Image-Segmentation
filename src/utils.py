@@ -1,10 +1,31 @@
 import numpy as np
 import torch
 import gc
+import yaml
+import logging
+
 from pathlib import Path
 from typing import Any
-import yaml
+from pathlib import Path
 
+logger = logging.getLogger(__name__)
+
+def setup_logger(log_file: str | Path | None = None) -> logging.Logger:
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if log_file is not None:
+        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
+        handlers=handlers,
+        force=True,
+    )
+    return logger
+
+  
 def empty_cached():
   gc.collect()
   torch.cuda.empty_cache()
