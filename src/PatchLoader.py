@@ -3,6 +3,7 @@ from pathlib import Path
 import torch
 import torchio as tio
 from torch.utils.data import DataLoader
+import tqdm
 
 from utils import *
 
@@ -38,7 +39,9 @@ def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
     ])
 
     saved_files = []
-    for idx, subject in enumerate(subjects_list):
+    for idx, subject in tqdm.tqdm(enumerate(subjects_list),
+                                  total = len(subjects_list),
+                                  desc = "Caching files..."):
         file_out = cache_path / f"subj_{idx:04d}.pt"
         if not file_out.exists():
             processed = transform(subject)
