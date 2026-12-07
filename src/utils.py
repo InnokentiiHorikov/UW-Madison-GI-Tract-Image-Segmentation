@@ -3,12 +3,20 @@ import torch
 import gc
 import yaml
 import logging
+import os
 
 from pathlib import Path
 from typing import Any
 from pathlib import Path
+import torchio as tio
+import yaml
+from typing import Any
+
+
 
 logger = logging.getLogger(__name__)
+ROOT_DIR = Path(__file__).resolve().parent.parent
+
 
 def setup_logger(log_file: str | Path | None = None) -> logging.Logger:
     handlers: list[logging.Handler] = [logging.StreamHandler()]
@@ -25,16 +33,25 @@ def setup_logger(log_file: str | Path | None = None) -> logging.Logger:
     )
     return logger
 
+
+
+def load_config(config_path: str | Path) -> dict[str, Any]:
+    with Path(config_path).open("r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+
+    if "paths" in cfg:
+        for key, val in cfg["paths"].items():
+            if isinstance(val, list):
+                cfg["paths"][key] = [ROOT_DIR / p if not Path(p).is_absolute()
+                      else Path(p) for p in val]
+            else:
+                cfg["paths"][key] = ROOT_DIR / val if not Path(val).is_absolute() else Path(val)
+        
+    return cfg
   
 def empty_cached():
   gc.collect()
   torch.cuda.empty_cache()
-
-  
-def load_config(config_path: str | Path) -> dict[str, Any]:
-    path = Path(config_path)
-    with path.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
 
 
 def compute_sampler_probs(organ_medians: list[float],

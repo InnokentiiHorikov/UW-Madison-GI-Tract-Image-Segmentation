@@ -6,16 +6,32 @@ from torch.utils.data import DataLoader
 
 from utils import *
 
+def getting_tio_subjects(obj_dir: list[str | Path, str | Path]
+                         ) -> list[tio.Subject]:
+
+    image_dir, mask_dir = Path(obj_dir[0]), Path(obj_dir[1])
+
+    
+
+    images, masks = sorted(image_dir.iterdir()), \
+                    sorted(mask_dir.iterdir())
+    
+    tio_subjects = [tio.Subject(image=  tio.ScalarImage(image),
+                                        mask=tio.LabelMap(mask)) 
+                            for image, mask in zip(images, masks)]
+    return tio_subjects
+
+
+
 def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
                                cache_dir: str | Path,
-                               resample_params: tuple[float, float, float],
-                               ) -> list[Path]:
+                               resample_params: tuple[float, float, float]) -> list[Path]:
 
     cache_path = Path(cache_dir)
     cache_path.mkdir(parents=True, exist_ok=True)
 
 
-   transform = tio.Compose([
+    transform = tio.Compose([
         tio.ToCanonical(),
         tio.Resample(resample_params),          
         tio.ZNormalization(masking_method=lambda x: x > 0),

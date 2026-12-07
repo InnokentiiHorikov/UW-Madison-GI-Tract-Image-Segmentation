@@ -3,16 +3,17 @@ from pathlib import Path
 
 from utils import *
 from preprocessing import *
+from patchloader import *
 from sklearn.model_selection import train_test_split
 
 import warnings
 warnings.filterwarnings('ignore')
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+
 config_path = ROOT_DIR / "configs" / "configs.yaml"
 
-def main():
 
+def main():
     setup_logger(log_file="logs/train.log")
     logger.info("Training pipeline started.")
 
@@ -49,8 +50,22 @@ def main():
     logger.info("Saving the test set into in NIfTI format...")
     
     tensor_to_gz(test_set, cfg['paths']['preprocessed_train_dir'],
-                 cfg['data']['pixel_spacing']) 
+                 cfg['data']['pixel_spacing'])
 
+    logger.info("Reading NIfTI files...")
+    
+
+    train_subjects = getting_tio_subjects(cfg['paths']['preprocessed_train_dir'])
+    test_subjects = getting_tio_subjects(cfg['paths']['preprocessed_test_dir'])
+
+    logger.info("Preparing cache files...")
+    train_cache = prepare_and_cache_subjects(train_subjects,
+                                              cfg['paths']['cache_train'],
+                                              cfg['data']['pixel_spacing'][:-1])
+    test_cache = prepare_and_cache_subjects(test_subjects,
+                                              cfg['paths']['cache_test'],
+                                              cfg['data']['pixel_spacing'][:-1])
+        
 if __name__ == "__main__":
     main()  
 

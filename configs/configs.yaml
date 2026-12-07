@@ -1,16 +1,17 @@
 seed: 42
 
 paths:
-  raw_csv: "../data/raw/train.csv"
-  train_images_dir: "../data/raw/train/"
+  raw_csv: "data/raw/train.csv"
+  train_images_dir: "data/raw/train/"
   
-  preprocessed_train_parquet: "../data/preprocessed/train.parquet"
-  preprocessed_train_dir: ["../data/preprocessed/train/images", "../data/preprocessed/train/masks"]
-  preprocessed_test_dir: ["../data/preprocessed/test/images", "../data/preprocessed/test/masks"]
+  preprocessed_train_parquet: "data/preprocessed/train.parquet"
+  preprocessed_train_dir: ["data/preprocessed/train/images", "data/preprocessed/train/masks"]
+  preprocessed_test_dir: ["data/preprocessed/test/images", "data/preprocessed/test/masks"]
 
 
-  model_checkpoint: "../checkpoints/model.pth"
-
+  model_checkpoint: "checkpoints/model.pth"
+  cache_train: "cache/train/"
+  cache_test: "cache/test/"
 test_size: 0.1 
 
 data:
