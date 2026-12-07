@@ -133,8 +133,13 @@ def tensor_to_gz(data: pd.DataFrame,
     for idx in tqdm.tqdm(range(n),
                          desc ="Converting objects and labels into niftiImage"):
         
-        item = data.iloc[idx]    
+        item = data.iloc[idx]
+
         file_name = f"{item['case']}_{item['day']}.nii.gz"
+          
+        if (Path(obj_dir / file_name).exists() and \
+            Path(masks_dir / file_name).exists()):
+          continue
         
         object_3d = to_3d_object(item['path'])
 
