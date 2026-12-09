@@ -62,12 +62,15 @@ def init_weights(m: nn.Module,
                  weights: dict[str, float]):
     
     if isinstance(m, nn.Conv3d):
-        nn.init.kaiming_normal_(m.weight, mode='fan_out', nonlinearity='relu')
+        nn.init.kaiming_normal_(m.weight, a=0.01,
+                                mode='fan_out', nonlinearity='leaky_relu')
         if m.bias is not None:
             nn.init.constant_(m.bias, weights['conv3d_bias'])
     
         
-    elif isinstance(m, (nn.BatchNorm3d)):
-        nn.init.constant_(m.weight, weights['batch_norm3d_weight'])  
-        nn.init.constant_(m.bias, weights['batch_norm3d_bias'])   
+    elif isinstance(m, nn.InstanceNorm3d):
+        if m.weight is not None:
+            nn.init.constant_(m.weight, 1.0)
+        if m.bias is not None:
+            nn.init.constant_(m.bias, 0.0)
 
