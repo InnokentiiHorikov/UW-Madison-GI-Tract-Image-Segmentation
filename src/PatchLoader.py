@@ -56,20 +56,29 @@ def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
     return saved_files
 
 
-class CachedSubjectsDataset(tio.SubjectsDataset):
+class CachedSubjectsDataset(Dataset):
 
-    def init(self, cached_files: list[Path], transform=None):
-        super().init(cached_files, transform=transform, load_getitem=False)
+    def __init__(self, cached_files: list[Path], transform=None):
         self.cached_files = cached_files
+    
+    def __len__(self):
+        return len(self.cached_files)
 
     def getitem(self, index: int) -> tio.Subject:
+        
         data = torch.load(self.cached_files[index], weights_only=True)
+
+        bg_channel = (data['mask'].sum(dim=0, keepdim=True) == 0).to(data['mask'])
+        data['mask'] = torch.cat([bg_channel, data['mask']], dim=0)  
+
         subject = tio.Subject(
-            image=tio.ScalarImage(tensor=data["image"]),
-            mask=tio.LabelMap(tensor=data["mask"]),
+            image=tio.ScalarImage(tensor=data["image"], affine = data['affine']),
+            mask=tio.LabelMap(tensor=data["mask"], affine = data['affine']),
         )
+
         if self.transform is not None:
             subject = self.transform(subject)
+          
         return subject
 
 
