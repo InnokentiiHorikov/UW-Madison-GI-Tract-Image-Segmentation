@@ -93,7 +93,7 @@ def build_loader(
     num_workers=2,
 ) -> DataLoader:
 
-    dataset = CachedSubjectsDataset(cached_files, transform=None)
+    dataset = CachedSubjectsDataset(cached_files, transform=transform)
 
     sampler = tio.data.LabelSampler(
         patch_size=patch_size,
