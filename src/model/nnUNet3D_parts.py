@@ -10,19 +10,19 @@ class Right(nn.Module):
         self.conv_1 = nn.Conv3d(in_chan, out_chan, kernel_size = 3, padding = 'same')
 
         self.conv_2 = nn.Conv3d(out_chan, out_chan, kernel_size = 3, padding = 'same')
-        self.BN = nn.BatchNorm3d(out_chan)
+        self.IN = nn.InstanceNorm3d(out_chan)
         
-        self.relu = nn.ReLU()
+        self.leaky_relu = nn.LeakyReLU()
     
     def forward(self, _input):
 
             x = self.conv_1(_input)
-            x = self.BN(x)
-            x = self.relu(x)
+            x = self.IN(x)
+            x = self.leaky_relu(x)
             
             x = self.conv_2(x)
-            x = self.BN(x)
-            output = self.relu(x)
+            x = self.IN(x)
+            output = self.leaky_relu(x)
 
             return output
 
