@@ -20,7 +20,7 @@ class TverskyLoss(nn.Module):
         targets = targets.reshape(targets.shape[0],
                                   targets.shape[1], -1).to(torch.float32)
 
-        true_pos = (outputs * targets).sum(dim=2)
+        true_pos = (outputs * targets).sum(dim=(0,2))
         false_pos = ((1 - targets) * outputs).sum(dim=(0, 2))
         false_neg = (targets * (1 - outputs)).sum(dim=(0, 2))
         
