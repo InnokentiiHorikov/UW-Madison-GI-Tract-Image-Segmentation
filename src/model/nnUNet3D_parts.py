@@ -84,13 +84,3 @@ class Decode(nn.Module):
         return x, None
 
 
-class Out(nn.Module):
-    def __init__(self, 
-               in_chan, out_chan):
-        super(Out, self).__init__() 
-
-        self.conv = nn.Conv3d(in_chan, out_chan, kernel_size = 1)  
-
-    def forward(self, x):
-        return self.conv(x)
-
