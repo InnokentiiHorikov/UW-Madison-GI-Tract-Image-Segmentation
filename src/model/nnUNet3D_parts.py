@@ -2,43 +2,36 @@ from torch import nn
 from torch.nn.functional import pad
 
 
-class Right(nn.Module):
+class Encode(nn.Module):
     def __init__(self, 
-               in_chan, out_chan):
-        super(Right, self).__init__()
-        
-        self.conv_1 = nn.Conv3d(in_chan, out_chan, kernel_size = 3, padding = 'same')
+               in_chan, out_chan,
+               kernel, stride):
+        super(Encode, self).__init__()
 
-        self.conv_2 = nn.Conv3d(out_chan, out_chan, kernel_size = 3, padding = 'same')
-        self.IN = nn.InstanceNorm3d(out_chan, affine = True)
+
+        padding = kernel // 2 if isinstance(kernel, int) else tuple(k // 2 for k in kernel)
         
-        self.leaky_relu = nn.LeakyReLU(0.01)
+        self.conv_1 = nn.Conv3d(in_chan, out_chan, 
+                                kernel_size = kernel, stride = stride, padding = padding)
+        self.IN1 = nn.InstanceNorm3d(out_chan, affine = True)
+
+                    
+        self.conv_2 = nn.Conv3d(out_chan, out_chan, kernel_size = kernel, padding = padding)
+        self.IN2 = nn.InstanceNorm3d(out_chan, affine = True)
+        
+        self.leaky_relu = nn.LeakyReLU(0.01, inplace = True)
     
     def forward(self, _input):
 
             x = self.conv_1(_input)
-            x = self.IN(x)
+            x = self.IN1(x)
             x = self.leaky_relu(x)
             
             x = self.conv_2(x)
-            x = self.IN(x)
+            x = self.IN2(x)
             output = self.leaky_relu(x)
 
             return output
-
-
-
-class Down(nn.Module):
-    def __init__(self, 
-                 in_chan, out_chan):
-        super(Down, self).__init__() 
-        
-        self.down_step = nn.Sequential(
-                nn.MaxPool3d(2),
-                Right(in_chan, out_chan))
-
-    def forward(self, _input):
-            return self.down_step(_input)
 
 
 class Up(nn.Module):
