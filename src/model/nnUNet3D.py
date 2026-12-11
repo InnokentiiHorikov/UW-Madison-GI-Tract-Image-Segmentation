@@ -78,12 +78,17 @@ class Decode(nn.Module):
         
         x = self.leaky_relu(self.IN1(self.conv_1(x)))
         x = self.leaky_relu(self.IN2(self.conv_2(x)))
-       
-        if self.deep_supervision and self.training:
-            ds_out = self.ds_conv(x)
-            return x, ds_out
+        
+        
 
+        if self.deep_supervision:
+            ds_out = self.ds_conv(x)
+            return x, ds_out 
+            
         return x, None
+            
+
+        
 
 
 
@@ -124,16 +129,29 @@ class UNet(nn.Module):
     def forward(self, x):
         skips = []
 
-        for encode_layer in self.Encoders:
+        for encode_layer in self.encoders:
             x = encode_layer(x)
             skips.append(x)
         
         skips = skips[:-1][::-1]
         
-
+        outputs = []
         
-        return logits
+        for skip, decode_layer in zip(skips, self.decoders):
+            x, ds_out = decode_layer(x, skip)
+            if ds_out is not None:
+                if not self.training:
+                    outputs = []
+                outputs.append(ds_out)
 
+
+        if self.training:
+            outputs = outputs[::-1]
+            return outputs
+            
+        return outputs[0]
+
+    
     def use_checkpointing(self):
         self.inc = torch.utils.checkpoint(self.inc)
         
