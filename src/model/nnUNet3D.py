@@ -88,32 +88,37 @@ class Decode(nn.Module):
 
 
 class UNet(nn.Module):
-    def __init__(self, n_channels, n_classes,
-                 size, deep_supervision):
+    def __init__(self, configs):
         super(UNet, self).__init__()
-
-                     
-        self.n_channels = n_channels
-        self.n_classes = n_classes
-        self.deep_supervision = deep_supervision
-        self.kernel = {'enc1':(1, 3, 3), 'enc2': 3, 'enc3':3, 
-                       'enc4': 3, 'enc5': 3, 'enc6': 3}
-        self.stride = ()
-
-        self.encode1 = Right(in_chan = n_channels, out_chan = 32)
-        self.encode2 = Right(in_chan = 32, out_chan = 64)
-        self.encode3 = Right(in_chan = 64, out_chan = 128)
-        self.encode3 = Right(in_chan = 128, out_chan = 256)
-        self.encode3 = Right(in_chan = 256, out_chan = 320)
-        self.encode3 = Right(in_chan = 320, out_chan = 320)     
-
         
-        self.up1 = Up(1024, 512)
-        self.up2 = Up(512, 256)
-        self.up3 = Up(256, 128)
-        self.up4 = Up(128, 64)
+        self.n_channels = configs['in_channels']
+        self.n_classes = configs['num_classes']
+        self.kernel = configs['kernel']
+        self.encode_stride = configs['stride']
+        self.encode_channels = configs['channels']
         
-        self.outc = Out(64, n_classes)
+        self.deep_supervision = configs['deep_supervision']
+        self.decode_channels = self.encode_channels[-2::-1] 
+        self.decode_stride = self.encode_stride[:0:-1] 
+
+        self.encoders = nn.ModuleList()
+        self.decoders = nn.ModuleList()
+        in_ch = self.n_channels
+
+        #Encoding Part
+        for out_ch, k, s in zip(self.encode_channels, self.kernel, self.encode_stride):
+            self.encoders.append(
+                Encode(in_chan=in_ch, out_chan=out_ch, kernel=k, stride=s)
+                )
+            in_ch = out_ch
+
+        #Decoding Part
+        for out_ch, s, d_s in zip(self.decode_channels, self.decode_stride, self.deep_supervision):
+            self.decoders.append(
+                Decode(in_chan=in_ch, out_chan=out_ch, stride=s,
+                       num_classes = self.n_classes, deep_supervision = d_s)
+            )
+            in_ch = out_ch
 
 
     def forward(self, x):
