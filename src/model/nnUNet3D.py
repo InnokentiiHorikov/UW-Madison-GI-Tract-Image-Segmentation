@@ -1,8 +1,8 @@
 from UNet3d_parts import *
-
+from typing import Any
 from torch import nn
 from torch.nn.functional import pad
-
+from torch.utils.checkpoint import checkpoint
 
 class Encode(nn.Module):
     def __init__(self, 
@@ -95,6 +95,7 @@ class Decode(nn.Module):
 class UNet(nn.Module):
     def __init__(self, configs):
         super(UNet, self).__init__()
+        self.use_checkpoint = configs.get('use_checkpoint', True)
         
         self.n_channels = configs['in_channels']
         self.n_classes = configs['num_classes']
@@ -108,6 +109,7 @@ class UNet(nn.Module):
 
         self.encoders = nn.ModuleList()
         self.decoders = nn.ModuleList()
+        
         in_ch = self.n_channels
 
         #Encoding Part
@@ -125,12 +127,16 @@ class UNet(nn.Module):
             )
             in_ch = out_ch
 
+    def _run_layer(self, layer, *inputs):
+        if self.use_checkpoint and self.training:
+            return checkpoint(layer, *inputs, use_reentrant=False)
+        return layer(*inputs)
 
     def forward(self, x):
         skips = []
 
         for encode_layer in self.encoders:
-            x = encode_layer(x)
+            x = self._run_layer(encode_layer, x)
             skips.append(x)
         
         skips = skips[:-1][::-1]
@@ -138,7 +144,7 @@ class UNet(nn.Module):
         outputs = []
         
         for skip, decode_layer in zip(skips, self.decoders):
-            x, ds_out = decode_layer(x, skip)
+            x, ds_out = self._run_layer(decode_layer, x, skip)
             if ds_out is not None:
                 if not self.training:
                     outputs = []
@@ -151,34 +157,16 @@ class UNet(nn.Module):
             
         return outputs[0]
 
-    
-    def use_checkpointing(self):
-        self.inc = torch.utils.checkpoint(self.inc)
-        
-        self.down1 = torch.utils.checkpoint(self.down1)
-        self.down2 = torch.utils.checkpoint(self.down2)
-        self.down3 = torch.utils.checkpoint(self.down3)
-        self.down4 = torch.utils.checkpoint(self.down4)
-        
-        self.up1 = torch.utils.checkpoint(self.up1)
-        self.up2 = torch.utils.checkpoint(self.up2)
-        self.up3 = torch.utils.checkpoint(self.up3)
-        self.up4 = torch.utils.checkpoint(self.up4)
-        
-        self.outc = torch.utils.checkpoint(self.outc)
-
-
-
-
 
 def init_weights(m: nn.Module,
-                 weights: dict[str, float]):
-    
-    if isinstance(m, nn.Conv3d):
+                 weights: dict[str, float] | None = None):
+    bias_val = (weights or {}).get('conv3d_bias', 0.0)
+                     
+    if isinstance(m, (nn.Conv3d, nn.ConvTranspose3d)):
         nn.init.kaiming_normal_(m.weight, a=0.01,
                                 mode='fan_out', nonlinearity='leaky_relu')
         if m.bias is not None:
-            nn.init.constant_(m.bias, weights['conv3d_bias'])
+            nn.init.constant_(m.bias, bias_val)
     
         
     elif isinstance(m, nn.InstanceNorm3d):
