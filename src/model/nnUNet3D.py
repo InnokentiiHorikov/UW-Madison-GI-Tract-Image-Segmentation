@@ -98,8 +98,8 @@ class UNet(nn.Module):
         self.encode_channels = configs['channels']
         
         self.deep_supervision = configs['deep_supervision']
-        self.decode_channels = self.encode_channels[-2::-1] 
-        self.decode_stride = self.encode_stride[:0:-1] 
+        self.decode_channels = self.encode_channels[:-1][::-1]
+        self.decode_stride = self.encode_stride[1:][::-1]
 
         self.encoders = nn.ModuleList()
         self.decoders = nn.ModuleList()
@@ -122,19 +122,15 @@ class UNet(nn.Module):
 
 
     def forward(self, x):
-        x1 = self.inc(x)
+        skips = []
+
+        for encode_layer in self.Encoders:
+            x = encode_layer(x)
+            skips.append(x)
         
-        x2 = self.down1(x1)
-        x3 = self.down2(x2)
-        x4 = self.down3(x3)
-        x5 = self.down4(x4)
+        skips = skips[:-1][::-1]
         
-        x = self.up1(x5, x4)
-        x = self.up2(x, x3)
-        x = self.up3(x, x2)
-        x = self.up4(x, x1)
-        
-        logits = self.outc(x)
+
         
         return logits
 
