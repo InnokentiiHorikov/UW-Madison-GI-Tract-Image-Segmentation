@@ -16,12 +16,12 @@ def preprocessing_dataset(data: pd.DataFrame,
   trainset["segmentation"] = list(grouped_rle)
   
   
-  trainset['path']     = path_to_images
+  trainset['path']     = str(path_to_images)
   trainset['splitted'] = trainset['id'].agg(lambda x: x.split('_'))
   trainset['case']     = trainset['splitted'].agg(lambda x: str(x[0]))
   trainset['day']      = trainset['splitted'].agg(lambda x: str(x[1]))
   trainset['slice']    = trainset['splitted'].agg(lambda x: int(x[3].lstrip('0')))
-
+  
   cases = trainset.case.value_counts(sort = False)
   cases_val, case_iter = cases.index, cases.values
   case_iter = np.insert(case_iter, 0, 0)
@@ -42,12 +42,12 @@ def preprocessing_dataset(data: pd.DataFrame,
           first_idx = case_iter[i-1]+day_iter[j-1]
           second_idx = day_iter[j]+case_iter[i-1]-1
   
-          val = cases_val[i-1]+'/'+cases_val[i-1]+'_'+day_val[j-1]+'/'+'scans/'
+          val = '/'+cases_val[i-1]+'/'+cases_val[i-1]+'_'+day_val[j-1]+'/'+'scans/'
           
           trainset['path'].loc[first_idx] +=  val
   
           trainset['segmentation'].loc[first_idx] = trainset['segmentation'].loc[first_idx:second_idx].tolist()
-  
+
           trainset.drop(trainset.loc[first_idx+1:second_idx].index, 
                  inplace = True)
 
@@ -59,13 +59,12 @@ def preprocessing_dataset(data: pd.DataFrame,
 
 
 
-def to_3d_object(path: str | Path) -> np.ndarray:
+def to_3d_object(path: str | Path) -> tuple:
     """
-    Output: torch.Tensor[C(1), D, H, W],
-    normalized across the entire 3D volume
+    Output: tuple(torch.Tensor[C(1), D, H, W], list[H, w]),
+    normalized across the entire 3D volume and list of pixel spacing
     """
     slice_paths = sorted(Path(path).glob("*.png"))
-
     volume = np.stack(
         [cv2.imread(str(p), cv2.IMREAD_ANYDEPTH) for p in slice_paths],
         axis=2,
@@ -74,9 +73,13 @@ def to_3d_object(path: str | Path) -> np.ndarray:
 
     v_min, v_max = volume.min(), volume.max()
     volume = (volume - v_min) / (v_max - v_min + 1e-8)
+    volume = np.expand_dims(volume, -1)
+    
+    pixel_spacing = str(slice_paths[0]).split('/')[-1].replace('.png', "").split('_')[-2:]
+    pixel_spacing = list(map(float, pixel_spacing))
 
     # (H, W, D) -> (H, W, D, C(1))
-    return np.expand_dims(volume, -1)
+    return (volume, pixel_spacing)
 
   
 
@@ -119,16 +122,15 @@ def RLE_masking(rle_arr: np.ndarray | list,
 
 
 def tensor_to_gz(data: pd.DataFrame, 
-                 file_dir: tuple[str | Path, str | Path],
-                 pixel_spacing: tuple[float, float, float, float], 
+                 file_dir: tuple[str | Path, str | Path], 
                  compress: tuple | None = None) -> None:
     
     obj_dir, masks_dir = Path(file_dir[0]), Path(file_dir[1])
     obj_dir.mkdir(parents=True, exist_ok=True)
     masks_dir.mkdir(parents=True, exist_ok=True)
-    
-    n = data.shape[0]
-    affine = np.diag(pixel_spacing)   
+
+    extending_pixel_spacing = [3., 1.]
+    n = data.shape[0] 
     
     for idx in tqdm.tqdm(range(n),
                          desc ="Converting objects and labels into niftiImage"):
@@ -136,13 +138,16 @@ def tensor_to_gz(data: pd.DataFrame,
         item = data.iloc[idx]
 
         file_name = f"{item['case']}_{item['day']}.nii.gz"
-          
+  
         if (Path(obj_dir / file_name).exists() and \
             Path(masks_dir / file_name).exists()):
           continue
         
-        object_3d = to_3d_object(item['path'])
+        object_3d, pixel_spacing = to_3d_object(item['path'])
+        pixel_spacing.extend(extending_pixel_spacing)
 
+        affine = np.diag(pixel_spacing)
+                
         height, width, depth = object_3d.shape[:-1]
         
         masks = RLE_masking(item['segmentation'], 
