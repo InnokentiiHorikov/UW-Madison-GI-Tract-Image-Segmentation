@@ -31,29 +31,37 @@ def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
     cache_path = Path(cache_dir)
     cache_path.mkdir(parents=True, exist_ok=True)
 
-
-    transform = tio.Compose([
-        tio.ToCanonical(),
-        tio.Resample(resample_params),          
-        tio.ZNormalization(masking_method=lambda x: x > 0),
-    ])
+    resampler = tio.Resample(resample_params,
+                             image_interpolation = 'bspline',
+                             label_interpolation = 'linear')
 
     saved_files = []
+    
     for idx, subject in tqdm.tqdm(enumerate(subjects_list),
                                   total = len(subjects_list),
                                   desc = "Caching files..."):
         file_out = cache_path / f"subj_{idx:04d}.pt"
         if not file_out.exists():
-            processed = transform(subject)
+
+            subject = tio.ToCanonical()(subject)
+
+            subject['mask'] = tio.LabelMap(tensor=subject['mask'].data.float(),
+                                           affine=subject['mask'].affine)
+            subject = resampler(subject)
+            subject['mask'].set_data((subject['mask'].data > 0.5).to(torch.uint8))
+
+            subject = tio.ZNormalization()(subject)
             
             torch.save({
-                "image": processed["image"][tio.DATA].to(torch.float32),
-                "mask": processed["mask"][tio.DATA].to(torch.uint8),
-                "affine": processed["image"].affine
+                "image": subject["image"][tio.DATA].to(torch.float32),
+                "mask": subject["mask"][tio.DATA].to(torch.uint8),
+                "affine": subject["image"].affine
             }, file_out)
+            
         saved_files.append(file_out)
 
     return saved_files
+
 
 
 class CachedSubjectsDataset(Dataset):
