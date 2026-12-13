@@ -68,9 +68,33 @@ class CombinedDeepSupervisionLoss(nn.Module):
         self.BCELoss = nn.BCEWithLogitsLoss(**(bce_params or {}), pos_weight = self.class_bce_weights)
     
 
-    def __compute_signle_layer(self, logits, target):
+    def __compute_single_layer(self, logits, target):
         tversky_loss = self.TverskyLoss(logits, target)
         bce_loss     = self.BCELoss(logits, target.to(logits.dtype))
         combined_loss = self.tversky_weight * tversky_loss + \
                         self.bce_weight * bce_loss
         return combined_loss
+
+    def forward(self, preds: torch.Tensor | list, 
+                target: torch.Tensor) -> torch.Tensor:
+        
+        if not isinstance(preds, (list, tuple)):
+            return self.__compute_single_layer(preds, target)
+
+        weight_sum = 2 - 2**(-(len(preds)-1))
+        weights = [2**(-i)/weight_sum for i in range(len(preds))]
+
+        loss = 0.0
+                    
+        for weight, pred in zip(weights, preds):
+            if pred.shape[2:] != target.shape[2:]:
+                
+                resized_target = F.interpolate(target.to(pred.dtype), size = pred.shape[2:],
+                                                  mode = 'trilinear', align_corners = False)
+            else:
+                resized_target = target
+            
+            loss += weight*self.__compute_single_layer(pred, resized_target)
+        return loss
+        
+        
