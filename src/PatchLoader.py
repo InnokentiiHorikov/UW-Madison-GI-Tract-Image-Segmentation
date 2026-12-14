@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 import torch
 import torchio as tio
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Dataset
 import tqdm
 
 from utils import *
@@ -68,7 +68,8 @@ class CachedSubjectsDataset(Dataset):
 
     def __init__(self, cached_files: list[Path], transform=None):
         self.cached_files = cached_files
-    
+        self.transform = transform 
+      
     def __len__(self):
         return len(self.cached_files)
 
