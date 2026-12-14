@@ -68,47 +68,58 @@ class CachedSubjectsDataset(Dataset):
 
     def __init__(self, cached_files: list[Path], transform=None):
         self.cached_files = cached_files
-        self.transform = transform 
-      
+        self.transform = transform
+    
     def __len__(self):
         return len(self.cached_files)
 
-    def getitem(self, index: int) -> tio.Subject:
-        
-        data = torch.load(self.cached_files[index], weights_only=True)
+    def _load_subject(self, index: int) -> tio.Subject:
+        data = torch.load(self.cached_files[index], weights_only=False)
 
         bg_channel = (data['mask'].sum(dim=0, keepdim=True) == 0).to(data['mask'])
         data['mask'] = torch.cat([bg_channel, data['mask']], dim=0)  
 
-        subject = tio.Subject(
-            image=tio.ScalarImage(tensor=data["image"], affine = data['affine']),
-            mask=tio.LabelMap(tensor=data["mask"], affine = data['affine']),
+        return tio.Subject(
+            image=tio.ScalarImage(tensor=data["image"], affine=data['affine']),
+            mask=tio.LabelMap(tensor=data["mask"], affine=data['affine']),
         )
-
+    
+    def dry_iter(self):
+        sample = self._load_subject(0)
+        for _ in range(len(self)):
+            yield sample
+        
+    def __getitem__(self, index: int) -> tio.Subject:
+        subject = self._load_subject(index)
         if self.transform is not None:
             subject = self.transform(subject)
-          
         return subject
 
 
 def build_loader(
     cached_files: list[Path],
-    label_probabilities: dict[int, float],
-    patch_size=(96, 96, 96),
+    label_probabilities: list[float],
+    patch_size=(64, 64, 64),
     transform: tio.Transform | None = None, 
     samples_per_volume=8,
-    max_queue_length=64,
+    max_queue_length=32,
     batch_size=4,
     num_workers=2,
 ) -> DataLoader:
 
+
+
     dataset = CachedSubjectsDataset(cached_files, transform=transform)
+
+    label_probabilities = compute_sampler_probs(label_probabilities)
 
     sampler = tio.data.LabelSampler(
         patch_size=patch_size,
         label_name="mask",
         label_probabilities=label_probabilities,
     )
+
+    
 
     patches_queue = tio.Queue(
         subjects_dataset=dataset,
@@ -121,7 +132,7 @@ def build_loader(
     )
 
    
-    return DataLoader(patches_queue, batch_size=batch_size,
+    return tio.SubjectsLoader(patches_queue, batch_size=batch_size,
                       num_workers=0, pin_memory=True)
 
 
