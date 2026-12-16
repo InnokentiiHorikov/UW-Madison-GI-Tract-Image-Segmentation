@@ -25,32 +25,43 @@ def getting_tio_subjects(obj_dir: list[str | Path, str | Path]
 
 
 def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
-                               cache_dir: str | Path,
-                               resample_params: tuple[float, float, float]) -> list[Path]:
+                               full_cache_dir: str | Path,
+                               low_cache_dir: str | Path, 
+                               full_resample_params: tuple[float, float, float],
+                               low_resample_params: tuple[float, float, float]) -> list[list[Path]]:
 
-    cache_path = Path(cache_dir)
-    cache_path.mkdir(parents=True, exist_ok=True)
+    full_cache_path, low_cache_dir = Path(full_cache_dir), Path(low_cache_dir)
+    full_cache_path.mkdir(parents=True, exist_ok=True)
+    low_cache_dir.mkdir(parents=True, exist_ok=True)
 
-    resampler = tio.Resample(resample_params,
+    resampler_full_resol = tio.Resample(full_resample_params,
                              image_interpolation = 'bspline',
                              label_interpolation = 'linear')
 
+      
+    
+    resampler_low_resol = tio.Resample(low_resample_params,
+                             image_interpolation = 'bspline',
+                             label_interpolation = 'linear')
+
+                    
     saved_files = []
     
     for idx, subject in tqdm.tqdm(enumerate(subjects_list),
                                   total = len(subjects_list),
                                   desc = "Caching files..."):
         file_out = cache_path / f"subj_{idx:04d}.pt"
+                                    
         if not file_out.exists():
 
             subject = tio.ToCanonical()(subject)
-
+            subject = tio.ZNormalization()(subject)
+          
             subject['mask'] = tio.LabelMap(tensor=subject['mask'].data.float(),
                                            affine=subject['mask'].affine)
-            subject = resampler(subject)
+            subject = resampler_full_resol(subject)
             subject['mask'].set_data((subject['mask'].data > 0.5).to(torch.uint8))
 
-            subject = tio.ZNormalization()(subject)
             
             torch.save({
                 "image": subject["image"][tio.DATA].to(torch.float32),
