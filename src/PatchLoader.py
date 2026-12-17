@@ -23,57 +23,64 @@ def getting_tio_subjects(obj_dir: list[str | Path, str | Path]
     return tio_subjects
 
 
-
 def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
                                full_cache_dir: str | Path,
                                low_cache_dir: str | Path, 
                                full_resample_params: tuple[float, float, float],
                                low_resample_params: tuple[float, float, float]) -> list[list[Path]]:
-
-    full_cache_path, low_cache_dir = Path(full_cache_dir), Path(low_cache_dir)
-    full_cache_path.mkdir(parents=True, exist_ok=True)
-    low_cache_dir.mkdir(parents=True, exist_ok=True)
-
-    resampler_full_resol = tio.Resample(full_resample_params,
-                             image_interpolation = 'bspline',
-                             label_interpolation = 'linear')
-
-      
+  
+   full_cache_path, low_cache_dir = Path(full_cache_dir), Path(low_cache_dir)
+   full_cache_path.mkdir(parents=True, exist_ok=True)
+   low_cache_dir.mkdir(parents=True, exist_ok=True)
+  
+   resampler_full_resol = tio.Compose([tio.Resample(full_resample_params,
+                                         image_interpolation = 'bspline',
+                                         label_interpolation = 'linear'),
+                                         tio.EnsureShapeMultiple(32, method='pad')])
+   
+   
+   resampler_low_resol = tio.Compose([tio.Resample(low_resample_params,
+                                       image_interpolation = 'bspline',
+                                       label_interpolation = 'linear'),
+                                       tio.EnsureShapeMultiple(32, method='pad')]) 
+                                      
+   
+   saved_full_files, saved_low_files = [], []
+   common_preprocess = tio.Compose([tio.ToCanonical(), tio.ZNormalization()])
+  
+   for idx, subject in tqdm.tqdm(enumerate(subjects_list),
+     total = len(subjects_list),
+     desc = "Caching files..."):
+     full_file_out = full_cache_path / f"subj_{idx:04d}.pt"
+     low_file_out = low_cache_dir / f"subj_{idx:04d}.pt" 
+     
+     if not (full_file_out.exists() and low_file_out.exists()):
     
-    resampler_low_resol = tio.Resample(low_resample_params,
-                             image_interpolation = 'bspline',
-                             label_interpolation = 'linear')
-
-                    
-    saved_files = []
-    
-    for idx, subject in tqdm.tqdm(enumerate(subjects_list),
-                                  total = len(subjects_list),
-                                  desc = "Caching files..."):
-        file_out = cache_path / f"subj_{idx:04d}.pt"
-                                    
-        if not file_out.exists():
-
-            subject = tio.ToCanonical()(subject)
-            subject = tio.ZNormalization()(subject)
-          
-            subject['mask'] = tio.LabelMap(tensor=subject['mask'].data.float(),
-                                           affine=subject['mask'].affine)
-            subject = resampler_full_resol(subject)
-            subject['mask'].set_data((subject['mask'].data > 0.5).to(torch.uint8))
-
-            
-            torch.save({
-                "image": subject["image"][tio.DATA].to(torch.float32),
-                "mask": subject["mask"][tio.DATA].to(torch.uint8),
-                "affine": subject["image"].affine
-            }, file_out)
-            
-        saved_files.append(file_out)
-
-    return saved_files
-
-
+       subject = common_preprocess(subject)
+       
+       subject['mask'] = tio.LabelMap(tensor=subject['mask'].data.float(),
+       affine=subject['mask'].affine)
+       
+       subject_full = resampler_full_resol(subject)
+       subject_low = resampler_low_resol(subject)
+       subject_full['mask'].set_data((subject_full['mask'].data > 0.5).to(torch.uint8))
+       subject_low['mask'].set_data((subject_low['mask'].data > 0.5).to(torch.uint8))
+       
+       torch.save({
+       "image": subject_full["image"][tio.DATA].to(torch.float32),
+       "mask": subject_full["mask"][tio.DATA].to(torch.uint8),
+       "affine": subject_full["image"].affine
+       }, full_file_out)
+       
+       torch.save({
+       "image": subject_low["image"][tio.DATA].to(torch.float32),
+       "mask": subject_low["mask"][tio.DATA].to(torch.uint8),
+       "affine": subject_low["image"].affine
+       }, low_file_out)
+     
+     
+     saved_full_files.append(full_file_out), saved_low_files.append(low_file_out)
+   return [saved_full_files, saved_low_files]
 
 class CachedSubjectsDataset(Dataset):
 
