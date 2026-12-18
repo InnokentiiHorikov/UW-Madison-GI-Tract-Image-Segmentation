@@ -120,12 +120,15 @@ def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
     return [saved_full_files, saved_low_files]
 
 
+
 class CachedSubjectsDataset(Dataset):
 
-    def __init__(self, cached_files: list[Path], transform=None):
+    def __init__(self, cached_files: list[Path], transform=None, 
+                 first_stage_results: list | None = None):
         self.cached_files = cached_files
         self.transform = transform
-    
+        self.first_stage_resultі = first_stage_results
+      
     def __len__(self):
         return len(self.cached_files)
 
@@ -135,6 +138,13 @@ class CachedSubjectsDataset(Dataset):
         bg_channel = (data['mask'].sum(dim=0, keepdim=True) == 0).to(data['mask'])
         data['mask'] = torch.cat([bg_channel, data['mask']], dim=0)  
 
+        if self.first_stage_results:
+          pred = self.first_stage_results[index]
+          if pred.shape[1:] != data['image'].shape[1:]:
+            pred = F.interpolate(pred.unsqueeze(0), size = data['image'].shape[1:],
+                                 mode="nearest").squeeze(0)
+          data['image'] = torch.cat([data['image'], self.first_stage_results[index]], dim = 0)  
+        
         return tio.Subject(
             image=tio.ScalarImage(tensor=data["image"], affine=data['affine']),
             mask=tio.LabelMap(tensor=data["mask"], affine=data['affine']),
@@ -150,6 +160,7 @@ class CachedSubjectsDataset(Dataset):
         if self.transform is not None:
             subject = self.transform(subject)
         return subject
+
 
 
 def build_loader(
