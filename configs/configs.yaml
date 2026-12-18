@@ -10,13 +10,17 @@ paths:
 
 
   model_checkpoint: "checkpoints/model.pth"
-  cache_train: "cache/train/"
-  cache_test: "cache/test/"
+  cache_full_train: "cache/train/full"
+  cache_low_train:  "cache/train/low"
+  
+  cache_full_test: "cache/test/full"
+  cache_low_test:  "cache/test/low"
 test_size: 0.1 
 
 data:
   bg_prob: 0.15
-  pixel_spacing: [1.5, 1.5, 3.0, 1.0]
+  full_pixel_spacing: [1.5, 1.5, 3.0, 1.0]
+  low_pixel_spacing: [3.0, 3.0, 3.0, 1.0]
   label_medians: [0.0071, 0.0065, 0.0037]
 
 loss_fn: 

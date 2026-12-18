@@ -44,13 +44,11 @@ def main():
 
     logger.info("Saving the train set into in NIfTI format...")
     
-    tensor_to_gz(train_set, cfg['paths']['preprocessed_train_dir'],
-                 cfg['data']['pixel_spacing'])
+    tensor_to_gz(train_set, cfg['paths']['preprocessed_train_dir'])
 
     logger.info("Saving the test set into in NIfTI format...")
     
-    tensor_to_gz(test_set, cfg['paths']['preprocessed_train_dir'],
-                 cfg['data']['pixel_spacing'])
+    tensor_to_gz(test_set, cfg['paths']['preprocessed_train_dir'])
 
     logger.info("Reading NIfTI files...")
     
@@ -60,12 +58,16 @@ def main():
 
     logger.info("Preparing cache files...")
     train_cache = prepare_and_cache_subjects(train_subjects,
-                                              cfg['paths']['cache_train'],
-                                              cfg['data']['pixel_spacing'][:-1])
+                                              cfg['paths']['cache_full_train'],
+                                              cfg['paths']['cache_low_train'],
+                                              cfg['data']['full_pixel_spacing'][:-1],
+                                              cfg['data']['low_pixel_spacing'][:-1] )
     test_cache = prepare_and_cache_subjects(test_subjects,
-                                              cfg['paths']['cache_test'],
-                                              cfg['data']['pixel_spacing'][:-1])
-        
+                                              cfg['paths']['cache_full_test'],
+                                              cfg['paths']['cache_low_test'],
+                                              cfg['data']['full_pixel_spacing'][:-1],
+                                              cfg['data']['low_pixel_spacing'][:-1])
+
 if __name__ == "__main__":
     main()  
 

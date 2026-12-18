@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import torch
 import torchio as tio
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from torch.utils.data import DataLoader, Dataset
 import tqdm
 
@@ -23,64 +24,101 @@ def getting_tio_subjects(obj_dir: list[str | Path, str | Path]
     return tio_subjects
 
 
-def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
-                               full_cache_dir: str | Path,
-                               low_cache_dir: str | Path, 
-                               full_resample_params: tuple[float, float, float],
-                               low_resample_params: tuple[float, float, float]) -> list[list[Path]]:
-  
-   full_cache_path, low_cache_dir = Path(full_cache_dir), Path(low_cache_dir)
-   full_cache_path.mkdir(parents=True, exist_ok=True)
-   low_cache_dir.mkdir(parents=True, exist_ok=True)
-  
-   resampler_full_resol = tio.Compose([tio.Resample(full_resample_params,
+_COMMON_PROCESS = None
+_FULL_RESAMPLER = None
+_LOW_RESAMPLER = None
+
+def _init_workers(full_resample_params, low_resample_params):
+    torch.set_num_threads(1)
+    global _COMMON_PROCESS, _FULL_RESAMPLER, _LOW_RESAMPLER
+    
+    _COMMON_PROCESS = tio.Compose([tio.ToCanonical(),
+                                          tio.ZNormalization()])
+
+    _FULL_RESAMPLER  = tio.Compose([tio.Resample(full_resample_params,
                                          image_interpolation = 'bspline',
                                          label_interpolation = 'linear'),
                                          tio.EnsureShapeMultiple(32, method='pad')])
    
+    _LOW_RESAMPLER   = tio.Compose([tio.Resample(low_resample_params,
+                                         image_interpolation = 'bspline',
+                                         label_interpolation = 'linear'),
+                                         tio.EnsureShapeMultiple(32, method='pad')])
    
-   resampler_low_resol = tio.Compose([tio.Resample(low_resample_params,
-                                       image_interpolation = 'bspline',
-                                       label_interpolation = 'linear'),
-                                       tio.EnsureShapeMultiple(32, method='pad')]) 
-                                      
-   
-   saved_full_files, saved_low_files = [], []
-   common_preprocess = tio.Compose([tio.ToCanonical(), tio.ZNormalization()])
-  
-   for idx, subject in tqdm.tqdm(enumerate(subjects_list),
-     total = len(subjects_list),
-     desc = "Caching files..."):
-     full_file_out = full_cache_path / f"subj_{idx:04d}.pt"
-     low_file_out = low_cache_dir / f"subj_{idx:04d}.pt" 
-     
-     if not (full_file_out.exists() and low_file_out.exists()):
+ 
+def _process_single_subject(args):
+    idx, subject, full_cache_path, low_cache_path = args
+    full_file_out = full_cache_path / f"subj_{idx:04d}.pt"
+    low_file_out = low_cache_path / f"subj_{idx:04d}.pt"
+
+    if not (full_file_out.exists() and low_file_out.exists()):
     
-       subject = common_preprocess(subject)
-       
-       subject['mask'] = tio.LabelMap(tensor=subject['mask'].data.float(),
-       affine=subject['mask'].affine)
-       
-       subject_full = resampler_full_resol(subject)
-       subject_low = resampler_low_resol(subject)
-       subject_full['mask'].set_data((subject_full['mask'].data > 0.5).to(torch.uint8))
-       subject_low['mask'].set_data((subject_low['mask'].data > 0.5).to(torch.uint8))
-       
-       torch.save({
-       "image": subject_full["image"][tio.DATA].to(torch.float32),
-       "mask": subject_full["mask"][tio.DATA].to(torch.uint8),
-       "affine": subject_full["image"].affine
-       }, full_file_out)
-       
-       torch.save({
-       "image": subject_low["image"][tio.DATA].to(torch.float32),
-       "mask": subject_low["mask"][tio.DATA].to(torch.uint8),
-       "affine": subject_low["image"].affine
-       }, low_file_out)
-     
-     
-     saved_full_files.append(full_file_out), saved_low_files.append(low_file_out)
-   return [saved_full_files, saved_low_files]
+
+        subject = _COMMON_PROCESS(subject)
+        
+        subject['mask'] = tio.LabelMap(tensor=subject['mask'].data.float(),
+                                               affine=subject['mask'].affine)
+               
+        subject_full = _FULL_RESAMPLER(subject)
+        subject_low = _LOW_RESAMPLER(subject)
+        subject_full['mask'].set_data((subject_full['mask'].data > 0.5).to(torch.uint8))
+        subject_low['mask'].set_data((subject_low['mask'].data > 0.5).to(torch.uint8))
+               
+             
+        torch.save({
+           "image": subject_full["image"][tio.DATA].to(torch.float32),
+           "mask": subject_full["mask"][tio.DATA].to(torch.uint8),
+           "affine": subject_full["image"].affine
+           }, full_file_out)
+           
+        torch.save({
+           "image": subject_low["image"][tio.DATA].to(torch.float32),
+           "mask": subject_low["mask"][tio.DATA].to(torch.uint8),
+           "affine": subject_low["image"].affine
+           }, low_file_out)
+
+    return full_file_out, low_file_out
+    
+def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
+                               full_cache_dir: str | Path,
+                               low_cache_dir: str | Path, 
+                               full_resample_params: tuple[float, float, float],
+                               low_resample_params: tuple[float, float, float],
+                               num_workers: int | None = None) -> list[list[Path]]:
+  
+    full_cache_path, low_cache_path = Path(full_cache_dir), Path(low_cache_dir)
+    full_cache_path.mkdir(parents=True, exist_ok=True)
+    low_cache_path.mkdir(parents=True, exist_ok=True)
+   
+    if num_workers is None:
+        num_workers = max(1, (os.cpu_count() or 4) - 2)
+
+    tasks = [
+        (idx, subj, full_cache_path, low_cache_path)
+        for idx, subj in enumerate(subjects_list)
+    ]
+
+    saved_full_files, saved_low_files = [None] * len(subjects_list), \
+                                        [None] * len(subjects_list)
+
+    with ProcessPoolExecutor(
+        max_workers=num_workers,
+        initializer=_init_workers,
+        initargs=(full_resample_params, low_resample_params),) as executor:
+        future_to_idx = {
+            executor.submit(_process_single_subject, task): task[0]
+            for task in tasks}
+
+        for future in tqdm.tqdm(
+            as_completed(future_to_idx),
+            total=len(tasks),
+            desc=f"Caching files ({num_workers} workers)...",
+        ):
+            idx = future_to_idx[future]
+            saved_full_files[idx], saved_low_files[idx]  = future.result()  # сохраняем строгий исходный порядок индексов
+
+    return [saved_full_files, saved_low_files]
+
 
 class CachedSubjectsDataset(Dataset):
 
