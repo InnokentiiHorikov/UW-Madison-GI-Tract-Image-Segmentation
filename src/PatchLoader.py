@@ -165,19 +165,21 @@ class CachedSubjectsDataset(Dataset):
 
 def build_loader(
     cached_files: list[Path],
-    label_probabilities: list[float],
     patch_size=(64, 64, 64),
+    first_stage_results: list | None = None,
+    valid: bool = False,
+    label_probabilities: list[float],
     transform: tio.Transform | None = None, 
     samples_per_volume=8,
-    max_queue_length=32,
-    batch_size=4,
+    max_queue_length=64,
+    batch_size=2,
     num_workers=2,
-    valid: bool = False
+    
 ) -> DataLoader:
 
 
 
-    dataset = CachedSubjectsDataset(cached_files, transform=transform)
+    dataset = CachedSubjectsDataset(cached_files, transform=transform, first_stage_results = first_stage_results)
 
 
     if not valid: 
