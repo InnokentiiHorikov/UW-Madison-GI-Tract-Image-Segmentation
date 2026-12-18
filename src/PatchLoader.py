@@ -172,19 +172,26 @@ def build_loader(
     max_queue_length=32,
     batch_size=4,
     num_workers=2,
+    valid: bool = False
 ) -> DataLoader:
 
 
 
     dataset = CachedSubjectsDataset(cached_files, transform=transform)
 
-    label_probabilities = compute_sampler_probs(label_probabilities)
 
-    sampler = tio.data.LabelSampler(
-        patch_size=patch_size,
-        label_name="mask",
-        label_probabilities=label_probabilities,
-    )
+    if not valid: 
+      label_probabilities = compute_sampler_probs(label_probabilities)
+      
+      sampler = tio.data.LabelSampler(
+          patch_size=patch_size,
+          label_name="mask",
+          label_probabilities=label_probabilities,
+      )
+    else: 
+        sampler = tio.data.UniformSampler(
+          patch_size=patch_size,
+      )
 
     
 
