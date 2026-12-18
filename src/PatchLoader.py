@@ -127,7 +127,7 @@ class CachedSubjectsDataset(Dataset):
                  first_stage_results: list | None = None):
         self.cached_files = cached_files
         self.transform = transform
-        self.first_stage_resultі = first_stage_results
+        self.first_stage_results = first_stage_results
       
     def __len__(self):
         return len(self.cached_files)
@@ -139,11 +139,11 @@ class CachedSubjectsDataset(Dataset):
         data['mask'] = torch.cat([bg_channel, data['mask']], dim=0)  
 
         if self.first_stage_results:
-          pred = self.first_stage_results[index]
+          pred = self.first_stage_results[index].to(data['image'].dtype)
           if pred.shape[1:] != data['image'].shape[1:]:
             pred = F.interpolate(pred.unsqueeze(0), size = data['image'].shape[1:],
                                  mode="nearest").squeeze(0)
-          data['image'] = torch.cat([data['image'], self.first_stage_results[index]], dim = 0)  
+          data['image'] = torch.cat([data['image'], pred], dim = 0)  
         
         return tio.Subject(
             image=tio.ScalarImage(tensor=data["image"], affine=data['affine']),
