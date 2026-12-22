@@ -17,31 +17,41 @@ def get_poly_scheduler(model_params, optimizer_params, scheduler_params):
 
 
 def train_cascade_mvp(
-    dev: torch.device = 'cpu',
     unet: nn.Module,
-    loss_fn: nn.Module,
-    grid_patcher,       
+    loss_fn: nn.Module, 
+    optimizer_params, 
+    scheduler_params,
     train_loader,        
     val_loader,
+    grid_patcher,
+    metrics: torchmetrics.Metric,
+    dev: torch.device | str = 'cpu',
     max_epochs: int = 50,
     patch_batch_size: int = 2,
 ):
     
     unet.to(dev)
-    opt, sched = get_poly_scheduler(unet_1.parameters(), optimizer_params, scheduler_params)
-
+    metrics.to(dev)
+    
+    opt, sched = get_poly_scheduler(unet.parameters(), optimizer_params, scheduler_params)
+    
     for epoch in range(max_epochs):
         unet.train()
         train_loss = 0.0
-
-        for batch in tqdm.tqdm(train_loader):
+        
+        train_tqdm = tqdm.tqdm(train_loader)
+        for batch in train_tqdm:
             
-            images = batch['image'].data
+            image = batch['image'].data
+            #[:, 1:] = [Batch, BG + 3 Classes, ...] -> [Batch, 3 Classes, ...]
             mask =   batch['mask'].data[:, 1:]
-            
-            images = images.to(dev, non_blocking=True)
-            mask   = mask.to(dev, non_blocking=True)
 
+            
+            image = image.to(dev, non_blocking=True)
+            mask   = mask.to(dev, non_blocking=True)
+            #N, C, H, W, D -> N, C, D, H, W
+            image, mask = image.permute(0, 1, 4, 2, 3), mask.permute(0, 1, 4, 2, 3)
+            
             opt.zero_grad(set_to_none=True)
             
             preds = unet(images)
@@ -51,14 +61,22 @@ def train_cascade_mvp(
             opt.step()
             train_loss += loss.detach().cpu().item()
             
-        sched_1.step()
+            with torch.no_grad():
+                preds_bin = (torch.sigmoid(preds) > 0.5).to(torch.int64)
+                M = metrics(preds_bin, mask.to(torch.int64)).detach().cpu().item()
+            
+            train_tqdm.set_description(f"Train loss: {train_loss}  Metrics loss: {M}") 
+            train_tqdm.refresh() 
+        
+        sched.step()
 
         unet.eval()
         
         val_loss, val_dice = 0.0, 0.0
 
         with torch.no_grad():
-            for batch in val_loader:
+            valid_tqdm = tqdm.tqdm(valid_loader)
+            for batch in valid_tqdm:
                 images = batch['image'].data
                 mask =   batch['mask'].data[:, 1:]
                 
