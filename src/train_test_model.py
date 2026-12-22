@@ -73,32 +73,33 @@ def train_cascade_mvp(
         unet.eval()
         
         val_loss, val_dice = 0.0, 0.0
-
+        
         with torch.no_grad():
             valid_tqdm = tqdm.tqdm(valid_loader)
-            for batch in valid_tqdm:
-                images = batch['image'].data
-                mask =   batch['mask'].data[:, 1:]
-                
-                images = images.to(dev, non_blocking=True)
-                mask   = mask.to(dev, non_blocking=True)
-    
-                preds = unet(images)
-                loss = loss_fn(preds, mask)
-
-                val_loss += loss.detach().cpu().item()
-
-                val_dice_1 += compute_dice_cpu(
-                    torch.logit(prob_1_up.clamp(1e-6, 1 - 1e-6)), y_full
+            for subject in valid_tqdm:  # если val_loader отдает tio.Subject
+                # 1. Инициализируем сэмплер по сетке и агрегатор для одного 3D-снимка
+                grid_sampler = tio.GridSampler(
+                    'Сделать патч под размер U-net'
+                    subject, patch_size=(96, 96, 96), patch_overlap=(48, 48, 48)
                 )
-
-                if use_stage_2:
-                    x_full_2 = x_full.to(dev_2, non_blocking=True)
-                    x_cascade = torch.cat([x_full_2, prob_1_up.to(dev_2, non_blocking=True)], dim=1)
-
-                    # На валидации GridPatcher режет объём, прогоняет через unet_2 и склеивает обратно
-                    full_logits_2 = grid_patcher.predict_volume(unet_2, x_cascade, patch_batch_size)
-                    val_dice_2 += compute_dice_cpu(full_logits_2, y_full)
+                patch_loader = DataLoader(grid_sampler, batch_size=patch_batch_size)
+                aggregator = tio.GridAggregator(grid_sampler, overlap_mode='hann')
+            
+                for patches_batch in patch_loader:
+                  inputs = patches_batch['image'].data.to(dev)
+                  locations = patches_batch[tio.LOCATION]
+            
+                  inputs = inputs.permute(0, 1, 4, 2, 3)
+            
+                  preds = torch.sigmoid(unet(inputs))
+    
+                  preds = preds.permute(0, 1, 3, 4, 2)
+            
+                  aggregator.add_batch(preds.cpu(), locations)
+            
+      
+                full_pred = aggregator.get_output_tensor() 
+                full_mask = subject['mask'].data[1:]  
 
         n_train = max(1, len(train_loader))
         n_val = max(1, len(val_loader))
