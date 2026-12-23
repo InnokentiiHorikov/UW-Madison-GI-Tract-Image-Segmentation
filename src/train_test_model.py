@@ -23,11 +23,13 @@ def train_cascade_mvp(
     scheduler_params,
     train_loader,        
     val_loader,
-    grid_patcher,
     metrics: torchmetrics.Metric,
     dev: torch.device | str = 'cpu',
     max_epochs: int = 50,
+    patch_size: list[int] = (96, 96, 96), 
+    patch_overlap: list[int] = (48, 48, 48),
     patch_batch_size: int = 2,
+    path_to_save: Path | str = 'best_unet.pt'
 ):
     
     unet.to(dev)
@@ -35,8 +37,13 @@ def train_cascade_mvp(
     
     opt, sched = get_poly_scheduler(unet.parameters(), optimizer_params, scheduler_params)
     
+    n_train = max(1, len(train_loader))
+    n_val = max(1, len(val_loader))
+    best_val_dice = 0.0  
+    
     for epoch in range(max_epochs):
         unet.train()
+        
         train_loss = 0.0
         
         train_tqdm = tqdm.tqdm(train_loader)
@@ -54,7 +61,7 @@ def train_cascade_mvp(
             
             opt.zero_grad(set_to_none=True)
             
-            preds = unet(images)
+            preds = unet(image)
             loss = loss_fn(preds, mask)
             loss.backward()
             
@@ -63,24 +70,30 @@ def train_cascade_mvp(
             
             with torch.no_grad():
                 preds_bin = (torch.sigmoid(preds) > 0.5).to(torch.int64)
-                M = metrics(preds_bin, mask.to(torch.int64)).detach().cpu().item()
+                metrics.update(preds_bin, mask.to(torch.int64))
             
-            train_tqdm.set_description(f"Train loss: {train_loss}  Metrics loss: {M}") 
+            train_tqdm.set_description(f"Train loss: {train_loss} ") 
             train_tqdm.refresh() 
         
         sched.step()
 
+        train_metric = metrics.compute().detach().cpu()
+        
+        msg = (
+            f"Epoch [{epoch + 1}/{max_epochs}] | "
+            f"Train Loss: {train_loss / n_train} | Train Dice: {train_metric}"
+        )
+        print(msg)
+        
+        metrics.reset()
         unet.eval()
         
-        val_loss, val_dice = 0.0, 0.0
-        
         with torch.no_grad():
-            valid_tqdm = tqdm.tqdm(valid_loader)
+            valid_tqdm = tqdm.tqdm(val_loader)
             for subject in valid_tqdm:  # если val_loader отдает tio.Subject
                 # 1. Инициализируем сэмплер по сетке и агрегатор для одного 3D-снимка
                 grid_sampler = tio.GridSampler(
-                    'Сделать патч под размер U-net'
-                    subject, patch_size=(96, 96, 96), patch_overlap=(48, 48, 48)
+                    subject, patch_size=patch_size, patch_overlap=patch_overlap
                 )
                 patch_loader = DataLoader(grid_sampler, batch_size=patch_batch_size)
                 aggregator = tio.GridAggregator(grid_sampler, overlap_mode='hann')
@@ -98,18 +111,25 @@ def train_cascade_mvp(
                   aggregator.add_batch(preds.cpu(), locations)
             
       
-                full_pred = aggregator.get_output_tensor() 
-                full_mask = subject['mask'].data[1:]  
-
-        n_train = max(1, len(train_loader))
-        n_val = max(1, len(val_loader))
-        msg = (
-            f"Epoch [{epoch + 1}/{max_epochs}] | "
-            f"Stage1 Loss: {train_loss_1 / n_train:.4f} | Stage1 Val Dice: {val_dice_1 / n_val:.4f}"
-        )
-        if use_stage_2:
-            msg += (
-                f" || Stage2 Loss: {train_loss_2 / n_train:.4f} | "
-                f"Stage2 Val Dice: {val_dice_2 / n_val:.4f}"
+                full_pred = aggregator.get_output_tensor().unsqueeze(0)
+                full_mask = subject['mask'].data[1:].unsqueeze(0)
+                
+                with torch.no_grad():
+                    preds_bin = (full_pred > 0.5).to(dev, torch.int64)
+                    metrics.update(preds_bin, full_mask.to(torch.int64))
+        
+            
+            val_metric = metrics.compute().detach().cpu()
+            msg = (
+                f"Epoch [{epoch + 1}/{max_epochs}] | "
+                f"Validation Dice: {val_metric}"
             )
-        print(msg)
+            print(msg)
+            
+            mean_val_dice = val_metric.mean().item()
+            metrics.reset()
+            if mean_val_dice > best_val_dice:
+                best_val_dice = mean_val_dice
+                torch.save(unet.state_dict(), path_to_save)
+                print('New best model saved!')
+
