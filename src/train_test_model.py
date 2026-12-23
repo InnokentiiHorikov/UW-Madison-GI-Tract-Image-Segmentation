@@ -53,7 +53,7 @@ def train_cascade_mvp(
         
         train_tqdm = tqdm.tqdm(train_loader)
         for batch in train_tqdm:
-            print(batch)
+
             image = batch['image'][tio.DATA]
             #[:, 1:] = [Batch, BG + 3 Classes, ...] -> [Batch, 3 Classes, ...]
             mask =   batch['mask'][tio.DATA][:, 1:]
