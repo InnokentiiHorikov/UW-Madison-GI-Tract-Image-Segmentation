@@ -165,10 +165,10 @@ class CachedSubjectsDataset(Dataset):
 
 def build_train_loader(
     cached_files: list[Path],
+    label_probabilities: list[float],
     patch_size=(64, 64, 64),
     first_stage_results: list | None = None,
     valid: bool = False,
-    label_probabilities: list[float],
     transform: tio.Transform | None = None, 
     samples_per_volume=8,
     max_queue_length=64,
