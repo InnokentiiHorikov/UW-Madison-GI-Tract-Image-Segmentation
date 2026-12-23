@@ -54,9 +54,9 @@ def train_cascade_mvp(
         train_tqdm = tqdm.tqdm(train_loader)
         for batch in train_tqdm:
             
-            image = batch['image'].data
+            image = batch['image'][tio.DATA]
             #[:, 1:] = [Batch, BG + 3 Classes, ...] -> [Batch, 3 Classes, ...]
-            mask =   batch['mask'].data[:, 1:]
+            mask =   batch['mask'][tio.DATA][:, 1:]
 
             
             image = image.to(dev, non_blocking=True)
@@ -117,7 +117,7 @@ def train_cascade_mvp(
             
       
                 full_pred = aggregator.get_output_tensor().unsqueeze(0)
-                full_mask = subject['mask'].data[1:].unsqueeze(0)
+                full_mask = subject['mask'][tio.DATA][1:].unsqueeze(0)
                 
                 with torch.no_grad():
                     preds_bin = (full_pred > 0.5).to(dev, torch.int64)
