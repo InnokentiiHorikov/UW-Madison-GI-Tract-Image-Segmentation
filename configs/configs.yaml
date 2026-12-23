@@ -29,8 +29,8 @@ loss_fn:
 
 model_weights:
   conv3d_bias: 0.01
-  batchNormd3d_weight: 1.0
-  batchNorm3d_bias: 0.01
+  InstanceNormd3d_weight: 1.0
+  InstanceNorm3d_bias: 0.01
 
 optim_fn:
   learning_rate: 5e-4
