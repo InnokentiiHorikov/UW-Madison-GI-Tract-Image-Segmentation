@@ -51,7 +51,7 @@ loss:
   tversky_params:
     alpha: 0.4
     beta: 0.6
-    eps: 1.0е-6 
+    eps: 1.0e-6 
   bce_weight: 1.0  
 
 optimizer:
