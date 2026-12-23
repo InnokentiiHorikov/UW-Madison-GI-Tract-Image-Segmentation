@@ -163,7 +163,7 @@ class CachedSubjectsDataset(Dataset):
 
 
 
-def build_loader(
+def build_train_loader(
     cached_files: list[Path],
     patch_size=(64, 64, 64),
     first_stage_results: list | None = None,
@@ -182,19 +182,13 @@ def build_loader(
     dataset = CachedSubjectsDataset(cached_files, transform=transform, first_stage_results = first_stage_results)
 
 
-    if not valid: 
-      label_probabilities = compute_sampler_probs(label_probabilities)
+    label_probabilities = compute_sampler_probs(label_probabilities)
       
-      sampler = tio.data.LabelSampler(
+    sampler = tio.data.LabelSampler(
           patch_size=patch_size,
           label_name="mask",
           label_probabilities=label_probabilities,
       )
-    else: 
-        sampler = tio.data.UniformSampler(
-          patch_size=patch_size,
-      )
-
     
 
     patches_queue = tio.Queue(
