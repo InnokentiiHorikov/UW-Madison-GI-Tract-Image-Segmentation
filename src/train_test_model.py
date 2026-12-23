@@ -74,7 +74,7 @@ def train_cascade_mvp(
             train_loss += loss.detach().cpu().item()
             
             with torch.no_grad():
-                preds_bin = (torch.sigmoid(preds) > 0.5).to(torch.int64)
+                preds_bin = (torch.sigmoid(preds[0]) > 0.5).to(torch.int64)
                 metrics.update(preds_bin, mask.to(torch.int64))
             
             train_tqdm.set_description(f"Train loss: {train_loss} ") 
