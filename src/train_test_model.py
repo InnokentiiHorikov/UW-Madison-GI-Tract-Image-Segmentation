@@ -94,6 +94,8 @@ def train_cascade_mvp(
         print(msg)
         
         metrics.reset()
+        if (epoch % 4 != 0) and (epoch != max_epochs - 1):
+            continue 
         unet.eval()
         
         with torch.no_grad():
