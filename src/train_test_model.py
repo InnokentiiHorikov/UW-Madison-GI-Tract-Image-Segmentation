@@ -112,7 +112,7 @@ def train_cascade_mvp(
                     locations = patches_batch[tio.LOCATION]
                 
                     inputs = inputs.permute(0, 1, 4, 2, 3)
-                    with torch.amp.autocast(device_type, enabled=use_amp):
+                    with torch.amp.autocast('cuda', enabled=use_amp):
                         preds = torch.sigmoid(unet(inputs))
         
                     preds = preds.float().permute(0, 1, 3, 4, 2)
