@@ -41,6 +41,7 @@ def train_cascade_mvp(
     metrics.to(dev)
     
     opt, sched = get_poly_scheduler(unet.parameters(), optimizer_params, scheduler_params)
+    scaler = torch.amp.GradScaler('cuda')
     
     n_train = max(1, len(train_loader))
     n_val = max(1, len(val_loader))
@@ -65,12 +66,14 @@ def train_cascade_mvp(
             image, mask = image.permute(0, 1, 4, 2, 3), mask.permute(0, 1, 4, 2, 3)
             
             opt.zero_grad(set_to_none=True)
-            
-            preds = unet(image)
-            loss = loss_fn(preds, mask)
+            with torch.amp.autocast('cuda'):
+                preds = unet(image)
+                loss = loss_fn(preds, mask)
             loss.backward()
             
-            opt.step()
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
             train_loss += loss.detach().cpu().item()
             
             with torch.no_grad():
@@ -104,24 +107,24 @@ def train_cascade_mvp(
                 aggregator = tio.GridAggregator(grid_sampler, overlap_mode='hann')
             
                 for patches_batch in patch_loader:
-                  inputs = patches_batch['image'].data.to(dev)
-                  locations = patches_batch[tio.LOCATION]
-            
-                  inputs = inputs.permute(0, 1, 4, 2, 3)
-            
-                  preds = torch.sigmoid(unet(inputs))
-    
-                  preds = preds.permute(0, 1, 3, 4, 2)
-            
-                  aggregator.add_batch(preds.cpu(), locations)
-            
+                    inputs = patches_batch['image'][tio.DATA].to(dev)
+                    locations = patches_batch[tio.LOCATION]
+                
+                    inputs = inputs.permute(0, 1, 4, 2, 3)
+                    with torch.amp.autocast(device_type, enabled=use_amp):
+                        preds = torch.sigmoid(unet(inputs))
+        
+                    preds = preds.float().permute(0, 1, 3, 4, 2)
+                
+                    aggregator.add_batch(preds.cpu(), locations)
+                
       
                 full_pred = aggregator.get_output_tensor().unsqueeze(0)
                 full_mask = subject['mask'][tio.DATA][1:].unsqueeze(0)
                 
                 with torch.no_grad():
                     preds_bin = (full_pred > 0.5).to(dev, torch.int64)
-                    metrics.update(preds_bin, full_mask.to(torch.int64))
+                    metrics.update(preds_bin, full_mask.to(dev, torch.int64))
         
             
             val_metric = metrics.compute().detach().cpu()
