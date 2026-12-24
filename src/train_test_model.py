@@ -69,8 +69,7 @@ def train_cascade_mvp(
             with torch.amp.autocast('cuda'):
                 preds = unet(image)
                 loss = loss_fn(preds, mask)
-            loss.backward()
-            
+
             scaler.scale(loss).backward()
             scaler.step(opt)
             scaler.update()
