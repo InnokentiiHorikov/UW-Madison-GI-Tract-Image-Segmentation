@@ -88,7 +88,7 @@ def generate_stage1_onehot(
     patch_overlap: tuple[int, int, int] = (32, 32, 24),
     patch_batch_size: int = 2,
     threshold: float = 0.5,
-):
+) -> list[torch.Tensor]:
 
   unet.to(dev)
   unet.eval()
@@ -126,7 +126,7 @@ def generate_stage1_onehot(
       full_prob = aggregator.get_output_tensor()
 
 
-      onehot_3ch = (full_prob > threshold).to(torch.float32)
+      onehot_3ch = (full_prob > threshold).to(torch.uint8)
 
       saved_tensors.append(onehot_3ch)
 
