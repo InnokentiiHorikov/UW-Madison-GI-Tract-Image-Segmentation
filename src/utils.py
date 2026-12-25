@@ -72,3 +72,62 @@ def compute_loss_weights(organ_medians: list[float],
     pos_w = np.power((1.0 - props) / props, power)
     return torch.from_numpy(dice_w), torch.from_numpy(pos_w)
 
+import os
+from pathlib import Path
+import torch
+from torch.utils.data import DataLoader
+import torchio as tio
+import tqdm
+
+
+def generate_stage1_onehot(
+    unet: torch.nn.Module,
+    subjects_dataset: tio.SubjectsDataset,  
+    dev: str = 'cpu',
+    patch_size: tuple[int, int, int] = (128, 128, 96),
+    patch_overlap: tuple[int, int, int] = (32, 32, 24),
+    patch_batch_size: int = 2,
+    threshold: float = 0.5,
+):
+
+  unet.to(dev)
+  unet.eval()
+
+  device_type = torch.device(dev).type
+  use_amp = device_type == 'cuda'
+
+  saved_tensors = []
+
+  with torch.no_grad():
+    for idx, subject in enumerate(
+        tqdm.tqdm(subjects_dataset, desc='Stage 1 Inference')
+    ):
+      grid_sampler = tio.GridSampler(
+          subject, patch_size=patch_size, patch_overlap=patch_overlap
+      )
+      patch_loader = DataLoader(grid_sampler, batch_size=patch_batch_size)
+      aggregator = tio.GridAggregator(grid_sampler, overlap_mode='hann')
+
+      for patches_batch in patch_loader:
+        inputs = patches_batch['image'][tio.DATA].to(dev)
+        locations = patches_batch[tio.LOCATION]
+
+        # [B, C, H, W, D] -> [B, C, D, H, W]
+        inputs = inputs.permute(0, 1, 4, 2, 3)
+
+        with torch.amp.autocast(device_type, enabled=use_amp):
+          preds = torch.sigmoid(unet(inputs))
+
+        # [B, 3, D, H, W] -> [B, 3, H, W, D]
+        preds = preds.float().permute(0, 1, 3, 4, 2)
+        aggregator.add_batch(preds.cpu(), locations)
+
+      # full_prob имеет форму [3, H, W, D]
+      full_prob = aggregator.get_output_tensor()
+
+
+      onehot_3ch = (full_prob > threshold).to(torch.float32)
+
+      saved_tensors.append(onehot_3ch)
+
+  return saved_tensors
