@@ -172,12 +172,12 @@ def build_train_loader(
     max_queue_length=64,
     batch_size=2,
     num_workers=2,
-    
+    first_stage_results = None
 ) -> DataLoader:
 
 
 
-    dataset = CachedSubjectsDataset(cached_files, transform=transform, first_stage_results = None)
+    dataset = CachedSubjectsDataset(cached_files, transform=transform, first_stage_results = first_stage_results)
 
 
     label_probabilities = compute_sampler_probs(label_probabilities)
