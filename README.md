@@ -31,7 +31,6 @@ Based on the **3D U-Net Cascade** architecture introduced in
 | **Small Bowel** |  28.96% | 30.25% | 1.29% |
 
 
-
 ### Further Improvments 
 
 * **Richer 3D Data Augmentations:** Incorporate additional intensity and spatial augmentations (such as additive Gaussian noise, Gaussian blur, and elastic deformations and other augmentations mentioned in the paper) to improve robustness against scanner noise and anatomical variability.
