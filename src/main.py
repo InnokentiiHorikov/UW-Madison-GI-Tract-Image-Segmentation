@@ -1,56 +1,72 @@
 import pandas as pd
-import numpy as np
-import preprocessing
-import torch
-from torch import nn 
-from model/train_test_model import train_test_model
-from model/UNet3D import *
+from pathlib import Path
+
+from utils import *
+from preprocessing import *
+from patchloader import *
+from sklearn.model_selection import train_test_split
+
+import warnings
+warnings.filterwarnings('ignore')
 
 
-path = '/kaggle/input/uw-madison-gi-tract-image-segmentation/train.csv'
-path_to_MRI = '/kaggle/input/uw-madison-gi-tract-image-segmentation/images/'
-path_to_nib = '/kaggle/working/'
-
-device = ( "cuda" if torch.cuda.is_available()
-    else "mps" if torch.backends.mps.is_available()
-    else "cpu"
-)
-patch_size = (64, 64, 64)
-epochs = 10
-
-
-model = UNet(n_channels = 1, n_classes = 3, size = patch_size).to(dtype=torch.float32, device='cuda')
-loss_fn = TverskyLoss() 
-optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3,weight_decay=1e-3) 
-metrics = GeneralizedDiceScore(num_classes=3, per_class=True).to(device)
+config_path = ROOT_DIR / "configs" / "configs.yaml"
 
 
 def main():
-    data = pd.read_csv(path)
-    data = preprocessing.preprocessing_data(data, path_to_MRI)
+    setup_logger(log_file="logs/train.log")
+    logger.info("Training pipeline started.")
+
+    logger.info("Loading configurations...")
+    cfg  = load_config(config_path)
+
     
-    train_obj_dir, train_mask_dir, valid_obj_dir, valid_mask_dir =  preprocessing.to_create_paths(path_to_nib)
+    if not Path(cfg["paths"]["preprocessed_train_parquet"]).exists():
+        logger.info("Starting data preprocessing...")
+        raw_data = pd.read_csv(cfg["paths"]["raw_csv"])
+        data = preprocessing_dataset(raw_data,
+                                     cfg["paths"]["train_images_dir"],
+                                     cfg["paths"]["preprocessed_train_parquet"])
 
-    tensor_to_gz(data = trainset, file_dir = (train_obj_dir, train_mask_dir),
-             dtype = dtype, compress = None)
+    else:
+        logger.info("Reading data...")
+        data = pd.read_parquet(cfg["paths"]["preprocessed_train_parquet"])
 
-    tensor_to_gz(data = validset, file_dir = (valid_obj_dir, valid_mask_dir),
-             dtype = dtype, compress = None)
+    logger.info("Splitting data into the train and test sets...")
 
-    train_loader = creating_patch_loader(train_obj_dir, train_mask_dir, patch_size)
-    valid_loader = creating_patch_loader(valid_obj_dir, valid_mask_dir, patch_size)
-    model.apply(init_weights)
+    cases = data.case.unique()
+    cases_train, cases_test = train_test_split(
+                               cases, test_size=cfg['test_size'],
+                               random_state=cfg['seed'])
+
+    train_set, test_set = data[data['case'].isin(cases_train)].reset_index(drop=True), \
+                         data[data['case'].isin(cases_test)].reset_index(drop=True)
+
+    logger.info("Saving the train set into in NIfTI format...")
     
-    train_test_model(data, model, 
-                   loss_fn,optimizer, metrics,
-                   epochs, batch_size)
+    tensor_to_gz(train_set, cfg['paths']['preprocessed_train_dir'])
 
-    train_test_model(epochs = epochs, model = model, 
-                     loss_fn = loss_fn, metrics = metrics, 
-                     device = device, optimizer = optimizer, 
-                     train_patches_loader = train_loader,
-                     valid_loader = valid_loader)
+    logger.info("Saving the test set into in NIfTI format...")
+    
+    tensor_to_gz(test_set, cfg['paths']['preprocessed_train_dir'])
 
+    logger.info("Reading NIfTI files...")
+    
+
+    train_subjects = getting_tio_subjects(cfg['paths']['preprocessed_train_dir'])
+    test_subjects = getting_tio_subjects(cfg['paths']['preprocessed_test_dir'])
+
+    logger.info("Preparing cache files...")
+    train_cache = prepare_and_cache_subjects(train_subjects,
+                                              cfg['paths']['cache_full_train'],
+                                              cfg['paths']['cache_low_train'],
+                                              cfg['data']['full_pixel_spacing'][:-1],
+                                              cfg['data']['low_pixel_spacing'][:-1] )
+    test_cache = prepare_and_cache_subjects(test_subjects,
+                                              cfg['paths']['cache_full_test'],
+                                              cfg['paths']['cache_low_test'],
+                                              cfg['data']['full_pixel_spacing'][:-1],
+                                              cfg['data']['low_pixel_spacing'][:-1])
 
 if __name__ == "__main__":
     main()  
