@@ -9,8 +9,8 @@ Based on the **3D U-Net Cascade** architecture introduced in [nnU-Net: Automated
 
 ### Key Engineering Decisions
 
-* ** Image shapes across all scan days within each patient case are identical, so no spatial padding is required when preprocessing the data for the model.
+* Image shapes across all scan days within each patient case are identical, so no spatial padding is required when preprocessing the data for the model.
 
-* ** (1.5, 1.5, 3.0) mm: Resampled all volumes to (1.5, 1.5, 3.0) mm—the prevailing spacing across the dataset—without per-slice spacing checks, as resolution is already uniform across all slices within each subject.
+*  (1.5, 1.5, 3.0) mm: Resampled all volumes to (1.5, 1.5, 3.0) mm—the prevailing spacing across the dataset—without per-slice spacing checks, as resolution is already uniform across all slices within each subject.
 
-* **Disk-Backed Lazy Loading (CachedSubjectsDataset): Implemented on-demand lazy loading of preprocessed 3D volumes from disk instead of keeping the entire dataset in RAM, preventing out-of-memory (OOM) crashes when scaling to full-resolution volumetric MRI scans.
+* Backed Lazy Loading (CachedSubjectsDataset): Implemented on-demand lazy loading of preprocessed 3D volumes from disk instead of keeping the entire dataset in RAM, preventing out-of-memory (OOM) crashes when scaling to full-resolution volumetric MRI scans.
