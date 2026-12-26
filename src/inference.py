@@ -5,7 +5,7 @@ from torch.utils.data import DataLoader
 import torchio as tio
 import tqdm
 
-from .PatchLoader import CachedSubjectsDataset
+from PatchLoader import CachedSubjectsDataset
 
 def inference(
     paths_to_low_data: list[str | Path],
