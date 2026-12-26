@@ -18,3 +18,7 @@ Based on the **3D U-Net Cascade** architecture introduced in [nnU-Net: Automated
 * A patch size of (128, 128, 96) was chosen because it covers >25% of the largest low-resolution volume (following the nnU-Net global context heuristic) while matching the exact dimensions of the smallest low-resolution subject in the dataset.
 
 * Used a fixed random seed for group-based splitting to keep foreground class distributions nearly identical across the training and validation sets while strictly preventing patient-level data leakage.
+
+### Further Improvments 
+
+
