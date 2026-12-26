@@ -54,6 +54,16 @@ def empty_cached():
   torch.cuda.empty_cache()
 
 
+def get_devices():
+  if torch.cuda.device_count() >= 2:
+    dev_1, dev_2 = torch.device('cuda:0'), torch.device('cuda:1')
+  elif torch.cuda.is_available():
+    dev_1 = dev_2 = torch.device('cuda:0')
+  else:
+    dev_1 = dev_2 = torch.device('cpu')
+  return dev_1, dev_2
+
+
 def compute_sampler_probs(organ_medians: list[float],
                           bg_prob: float = 0.15) -> dict[int, float]:
     props = np.asarray(organ_medians, dtype=np.float64)
