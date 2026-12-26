@@ -9,4 +9,7 @@ Based on the **3D U-Net Cascade** architecture introduced in [nnU-Net: Automated
 
 ### Key Engineering Decisions
 
-* **м
+
+*(1.5, 1.5, 3.0) mm was chosen as the standardized voxel spacing because it is the prevailing spacing across the dataset.
+
+* **Disk-Backed Lazy Loading (CachedSubjectsDataset): Implemented on-demand lazy loading of preprocessed 3D volumes from disk instead of keeping the entire dataset in RAM, preventing out-of-memory (OOM) crashes when scaling to full-resolution volumetric MRI scans.
