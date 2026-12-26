@@ -14,3 +14,7 @@ Based on the **3D U-Net Cascade** architecture introduced in [nnU-Net: Automated
 *  (1.5, 1.5, 3.0) mm: Resampled all volumes to (1.5, 1.5, 3.0) mm—the prevailing spacing across the dataset—without per-slice spacing checks, as resolution is already uniform across all slices within each subject.
 
 * Backed Lazy Loading (CachedSubjectsDataset): Implemented on-demand lazy loading of preprocessed 3D volumes from disk instead of keeping the entire dataset in RAM, preventing out-of-memory (OOM) crashes when scaling to full-resolution volumetric MRI scans.
+
+* A patch size of (128, 128, 96) was chosen because it covers >25% of the largest low-resolution volume (following the nnU-Net global context heuristic) while matching the exact dimensions of the smallest low-resolution subject in the dataset.
+
+* Used a fixed random seed for group-based splitting to keep foreground class distributions nearly identical across the training and validation sets while strictly preventing patient-level data leakage.
