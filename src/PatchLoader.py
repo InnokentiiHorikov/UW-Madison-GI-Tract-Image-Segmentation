@@ -124,11 +124,11 @@ def prepare_and_cache_subjects(subjects_list: list[tio.Subject],
 class CachedSubjectsDataset(Dataset):
 
     def __init__(self, cached_files: list[Path], transform=None, 
-                 first_stage_results: list | None = None):
+                 first_stage_results: list | None = None, inference: bool = False):
         self.cached_files = cached_files
         self.transform = transform
         self.first_stage_results = first_stage_results
-      
+        self.inference = inference
     def __len__(self):
         return len(self.cached_files)
 
