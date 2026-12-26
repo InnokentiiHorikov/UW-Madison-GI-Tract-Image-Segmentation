@@ -21,6 +21,14 @@ Based on the **3D U-Net Cascade** architecture introduced in [nnU-Net: Automated
 
 * **Reproducible Patient-Level Split:** Used a fixed random seed for group-based splitting to keep foreground class distributions nearly identical across the training and validation sets while strictly preventing patient-level data leakage.
 
+| Class | Train Slices (%) | Validation Slices (%) | Max Difference (%) |
+| :--- | :---: | :---: | :---: |
+| **No Label (Empty)** | 56.98% | 56.25% | 0.73% |
+| **Stomach** | 22.33% | 23.03% | 0.69% |
+| **Large Bowel** | 36.68% | 35.85% | 0.83% |
+| **Small Bowel** |  28.96% | 30.25% | 1.29% |
+
+
 
 ### Further Improvments 
 
