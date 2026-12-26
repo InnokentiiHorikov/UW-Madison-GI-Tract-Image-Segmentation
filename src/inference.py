@@ -4,7 +4,7 @@ import torch._utils
 from torch.utils.data import DataLoader
 import torchio as tio
 import tqdm
-
+from utils import get_devices
 from PatchLoader import CachedSubjectsDataset
 
 def inference(
@@ -21,12 +21,7 @@ def inference(
     threshold: float = 0.5,
 ) -> list[torch.Tensor]:
   # Автовыбор устройств: разводим стадии по двум GPU, если доступны T4 x2
-  if torch.cuda.device_count() >= 2:
-    dev_1, dev_2 = torch.device('cuda:0'), torch.device('cuda:1')
-  elif torch.cuda.is_available():
-    dev_1 = dev_2 = torch.device('cuda:0')
-  else:
-    dev_1 = dev_2 = torch.device('cpu')
+  dev_1, dev_2 = get_devices()
 
   def _run_stage(
       model: torch.nn.Module,
