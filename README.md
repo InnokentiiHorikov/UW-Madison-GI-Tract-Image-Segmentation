@@ -7,6 +7,8 @@ For detailed analysis you should read EDA-notebook from kaggle: - https://www.ka
 
 For training model you should open trainmodel.ipynd
 
+### Results 
+![alt text]
 
 ### Example of scans
 ![alt text](https://github.com/InnokentiiHorikov/UW-Madison-GI-Tract-Image-Segmentation/blob/main/images/360_310_scancs.png "scanc 360x310 1")
