@@ -1,7 +1,7 @@
 ### BRIEF EXPLANATION 
 
-The purpose of this model is to detect and segmentate the tumors in the stomach, large and small bowel from the given MRI scans. 
-UNet3D has been choosen due to high accuracy in segmentation task and spatial connection of MRI scans.  
+The purpose of this model is to detect and segmentate the stomach, large and small bowel from the given MRI scans. 
+Cascade nnU-net 3d has been choosen due to high accuracy in segmentation task and spatial connection of MRI scans.  
 
 For detailed analysis you should read EDA-notebook from kaggle: - https://www.kaggle.com/code/dschettler8845/uwm-gi-tract-image-segmentation-eda; for brief analysis - analysis.ipynb
 
