@@ -9,16 +9,21 @@ Based on the **3D U-Net Cascade** architecture introduced in [nnU-Net: Automated
 
 ### Key Engineering Decisions
 
-* Image shapes across all scan days within each patient case are identical, so no spatial padding is required when preprocessing the data for the model.
+* **Zero-Padding Volumetric Assembly:** Image shapes across all scan days within each patient case are identical, so no spatial padding is required when preprocessing the data for the model.
 
-*  (1.5, 1.5, 3.0) mm: Resampled all volumes to (1.5, 1.5, 3.0) mm—the prevailing spacing across the dataset—without per-slice spacing checks, as resolution is already uniform across all slices within each subject.
+*  **Standardized Voxel Spacing `(1.5, 1.5, 3.0)` mm:**: Resampled all volumes to (1.5, 1.5, 3.0) mm—the prevailing spacing across the dataset—without per-slice spacing checks, as resolution is already uniform across all slices within each subject.
 
-* Backed Lazy Loading (CachedSubjectsDataset): Implemented on-demand lazy loading of preprocessed 3D volumes from disk instead of keeping the entire dataset in RAM, preventing out-of-memory (OOM) crashes when scaling to full-resolution volumetric MRI scans.
+* **Power-Smoothed Loss Weights:** Used power-scaled inverse-frequency weights (`(1 / p)^α`) instead of raw inverse frequencies because all foreground classes exceed `0.1%` of total voxels (`~0.3%–0.7%`) and have similar mean/median statistics.
 
-* A patch size of (128, 128, 96) was chosen because it covers >25% of the largest low-resolution volume (following the nnU-Net global context heuristic) while matching the exact dimensions of the smallest low-resolution subject in the dataset.
+* **Disk-Backed Lazy Loading (`CachedSubjectsDataset`):**: Implemented on-demand lazy loading of preprocessed 3D volumes from disk instead of keeping the entire dataset in RAM, preventing out-of-memory (OOM) crashes when scaling to full-resolution volumetric MRI scans.
 
-* Used a fixed random seed for group-based splitting to keep foreground class distributions nearly identical across the training and validation sets while strictly preventing patient-level data leakage.
+* **3D Patch Size `(128, 128, 96)`:**  A patch size of (128, 128, 96) was chosen because it covers >25% of the largest low-resolution volume (following the nnU-Net global context heuristic) while matching the exact dimensions of the smallest low-resolution subject in the dataset.
+
+* **Reproducible Patient-Level Split:** Used a fixed random seed for group-based splitting to keep foreground class distributions nearly identical across the training and validation sets while strictly preventing patient-level data leakage.
+
 
 ### Further Improvments 
 
-
+* **Richer 3D Data Augmentations:** Incorporate additional intensity and spatial augmentations (such as additive Gaussian noise, Gaussian blur, and elastic deformations and other augmentations mentioned in the paper) to improve robustness against scanner noise and anatomical variability.
+* **Median-Based Loss Weighting:** Replace mean foreground voxel proportions with **median** proportions when computing inverse-frequency loss weights to prevent outlier scan volumes from skewing class weighting.
+* **3D Connected-Component Post-Processing:** Apply 3D connected-component analysis (`scipy.ndimage.label`) to suppress small, isolated false-positive islands on peripheral Z-slices without affecting main anatomical structures.
