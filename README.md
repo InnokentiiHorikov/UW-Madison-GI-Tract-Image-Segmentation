@@ -1,4 +1,4 @@
-### BRIEF EXPLANATION 
+### Brief Explanation
 
 The purpose of this model is to detect and segment the stomach, large bowel, and small bowel from 3D MRI scans. A 3D Cascade nnU-Net architecture was chosen due to its strong segmentation accuracy and ability to capture volumetric spatial context across adjacent MRI slices.
 
