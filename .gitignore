@@ -1,6 +1,7 @@
 data/
 cache/
 checkpoints/
+models/
 logs/
 *.nii
 *.nii.gz
