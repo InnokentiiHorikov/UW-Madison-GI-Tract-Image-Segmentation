@@ -15,8 +15,8 @@ def inference(
     is_inference: bool = False,
     patch_size_1: tuple[int, int, int] = (128, 128, 96),
     patch_size_2: tuple[int, int, int] = (128, 128, 96),
-    patch_overlap_1: tuple[int, int, int] = (32, 32, 24),
-    patch_overlap_2: tuple[int, int, int] = (32, 32, 24),
+    patch_overlap_1: tuple[int, int, int] = (16, 16, 16),
+    patch_overlap_2: tuple[int, int, int] = (16, 16, 16),
     patch_batch_size: int = 8,
     threshold: float = 0.5,
 ) -> list[torch.Tensor]:
