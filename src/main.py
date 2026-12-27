@@ -1,9 +1,9 @@
 import pandas as pd
 from pathlib import Path
 
-from utils import *
-from preprocessing import *
-from patchloader import *
+from src.utils import *
+from src.preprocessing import *
+from src.patchloader import *
 from sklearn.model_selection import train_test_split
 
 import warnings

@@ -8,7 +8,7 @@ from torch.utils.data import DataLoader, Dataset
 import torch.nn.functional as F
 import tqdm
 
-from utils import *
+from src.utils import *
 
 def getting_tio_subjects(obj_dir: list[str | Path, str | Path]
                          ) -> list[tio.Subject]:
